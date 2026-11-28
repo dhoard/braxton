@@ -27,7 +27,6 @@ jobs : {
         timeout : 30m
         requires : [
             /opt/java/25/bin/java
-            /usr/bin/cc
         ]
         paths : [
             /opt/java/25/bin
@@ -36,6 +35,7 @@ jobs : {
             JAVA_HOME : /opt/java/25
         }
         commands : [
+	    sudo apt-get install -y build-essential
             java -version
             ./build.sh
         ]
