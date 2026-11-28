@@ -25,9 +25,6 @@ jobs : {
             linux
         ]
         timeout : 30m
-        requires : [
-            /opt/java/25/bin/java
-        ]
         paths : [
             /opt/java/25/bin
         ]
