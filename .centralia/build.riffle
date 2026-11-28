@@ -1,18 +1,19 @@
 # Build configuration for Braxton, run by Centralia.
 #
-# Tools are preinstalled on the runner VMs and named by absolute path.
-# "requires" keeps the job queued for a runner that has them, and "paths"
-# puts their bin directories in front of PATH. Centralia does not install or
-# discover tools. The Maven wrapper downloads Maven itself.
+# Java and the C compiler are preinstalled in the build VM under the paths
+# named below. "requires" lists files that must exist inside the VM before the
+# first command runs, and "paths" puts their bin directory in front of PATH.
+# Centralia does not install or discover tools. The Maven wrapper downloads
+# Maven itself.
 #
 # build.sh is the project's quality gate (./mvnw clean install). It compiles
 # the native terminal library, so a C compiler is required.
 #
-# Validate and preflight on a runner VM:
+# Validate and preflight on a build VM:
 #   centralia validate .centralia/build.riffle
 #   centralia run --url https://github.com/dhoard/braxton --job build \
 #       --workspace /var/lib/centralia/preflight/braxton \
-#       --runner-config /etc/centralia/runner.riffle
+#       --preflight-config /etc/centralia/preflight.riffle
 
 jobs : {
     build : {
@@ -20,20 +21,19 @@ jobs : {
             push
             pull-request
         ]
-        executor : native
         labels : [
             linux
         ]
         timeout : 30m
         requires : [
-            /opt/java25/bin/java
+            /opt/java/25/bin/java
             /usr/bin/cc
         ]
         paths : [
-            /opt/java25/bin
+            /opt/java/25/bin
         ]
         environment : {
-            JAVA_HOME : /opt/java25
+            JAVA_HOME : /opt/java/25
         }
         commands : [
             java -version
