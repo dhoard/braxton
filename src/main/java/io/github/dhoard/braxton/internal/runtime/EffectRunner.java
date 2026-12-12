@@ -41,7 +41,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -652,12 +651,10 @@ public final class EffectRunner<Msg> {
         Executor executor = environment.effectExecutor();
         try {
             executor.execute(() -> runTask(command, entry));
-        } catch (RejectedExecutionException rejected) {
-            deliverFailure(command, rejected, entry);
-            entry.complete();
         } catch (RuntimeException rejected) {
+            // An inline executor also propagates failures from inside the task's delivery.
+            if (entry.thread != null) throw rejected;
             deliverFailure(command, rejected, entry);
-            entry.complete();
         }
     }
 
@@ -691,7 +688,6 @@ public final class EffectRunner<Msg> {
         }
         if (failure != null) {
             deliverFailure(command, failure, entry);
-            entry.complete();
             return;
         }
         Msg message;
@@ -702,7 +698,6 @@ public final class EffectRunner<Msg> {
             // report the mapper's failure through the failure mapper instead of losing the effect
             // on an uncaught exception.
             deliverFailure(command, mapperFailure, entry);
-            entry.complete();
             return;
         }
         // Mapping is application code and can outlive cancellation or replacement. Keep the
@@ -721,22 +716,20 @@ public final class EffectRunner<Msg> {
     }
 
     private void deliverFailure(Command.Task<Msg> command, Throwable failure, Entry entry) {
+        Msg message = null;
         try {
-            Msg message = command.onFailure().apply(failure);
-            if (entry == null) {
-                deliver(message, origin(command.id().path()));
-            } else if (finish(entry)) {
-                deliver(message, entry.origin, entry);
-            }
+            message = command.onFailure().apply(failure);
         } catch (Throwable mapperFailure) {
-            if (entry != null) {
-                finish(entry);
-                accept(entry);
-            }
             environment
                     .diagnostics()
                     .accept("effect " + command.id() + ": failure mapper threw "
                             + mapperFailure.getClass().getSimpleName());
+        }
+        if (entry == null) {
+            deliver(message, origin(command.id().path()));
+        } else if (finish(entry)) {
+            deliver(message, entry.origin, entry);
+            entry.complete();
         }
     }
 

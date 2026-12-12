@@ -93,8 +93,9 @@ public final class ImageAsset {
         if (!Files.isRegularFile(path)) {
             throw new IOException("image not found: " + path);
         }
-        try (InputStream stream = Files.newInputStream(path)) {
-            return of(decode(stream, path));
+        try (InputStream stream = Files.newInputStream(path);
+                ImageInputStream input = ImageIO.createImageInputStream(stream)) {
+            return of(decode(input, path));
         }
     }
 
@@ -102,8 +103,7 @@ public final class ImageAsset {
      * Decodes one stream the way {@link ImageIO#read(InputStream)} does, but checks the image's
      * declared dimensions first so an over-large image fails before its raster is allocated.
      */
-    private static BufferedImage decode(InputStream stream, Path path) throws IOException {
-        ImageInputStream input = ImageIO.createImageInputStream(stream);
+    private static BufferedImage decode(ImageInputStream input, Path path) throws IOException {
         if (input == null) {
             throw new IOException("unsupported image format: " + path);
         }

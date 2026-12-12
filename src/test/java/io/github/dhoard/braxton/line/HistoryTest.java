@@ -262,4 +262,31 @@ class HistoryTest {
         assertThat(History.of(null).entries()).isEmpty();
         assertThat(History.of(List.of()).entries()).isEmpty();
     }
+
+    @Test
+    void concurrentWritersThroughAliasedDirectoriesUseOneMonitor() throws Exception {
+        Path directory = Files.createDirectory(home.resolve("data"));
+        Path alias = Files.createSymbolicLink(home.resolve("link"), directory);
+        Path file = directory.resolve("history");
+        History first = History.load(file);
+        History second = History.load(alias.resolve("history"));
+        CountDownLatch ready = new CountDownLatch(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            List<Future<?>> writers = new ArrayList<>();
+            for (History history : List.of(first, second)) {
+                writers.add(pool.submit(() -> {
+                    ready.countDown();
+                    assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+                    for (int i = 0; i < 10; i++) {
+                        history.recorded((history == first ? "first" : "second") + i);
+                    }
+                    return null;
+                }));
+            }
+            for (Future<?> writer : writers) {
+                writer.get(10, TimeUnit.SECONDS);
+            }
+        }
+        assertThat(History.load(file).entries()).hasSize(20).doesNotHaveDuplicates();
+    }
 }

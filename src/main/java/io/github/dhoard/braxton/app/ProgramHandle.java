@@ -268,7 +268,7 @@ public final class ProgramHandle<M, Msg> {
         }
         requireCallerThread();
         try {
-            thread.join(Math.max(1L, timeout.toMillis()));
+            thread.join(timeout);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }

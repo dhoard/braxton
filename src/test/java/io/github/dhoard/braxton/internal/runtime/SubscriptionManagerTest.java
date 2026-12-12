@@ -390,4 +390,46 @@ class SubscriptionManagerTest {
         assertThat(Subscription.<String>none().map(value -> "x").id())
                 .isEqualTo(Subscription.none().id());
     }
+
+    @Test
+    void aThrowingExternalMapperIsReportedAndTheSourceKeepsEmitting() throws Exception {
+        var emitter = new java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<Object>>();
+        manager.reconcile(Subscription.source(
+                SubscriptionId.of("feed"),
+                "config",
+                sink -> {
+                    emitter.set(sink);
+                    return () -> {};
+                },
+                value -> {
+                    if (value.equals("bad")) {
+                        throw new IllegalArgumentException("bad value");
+                    }
+                    return value.toString();
+                }));
+        try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            worker.submit(() -> {
+                        emitter.get().accept("bad");
+                        emitter.get().accept("good");
+                    })
+                    .get();
+        }
+        assertThat(diagnostics).singleElement().asString().contains("feed", "IllegalArgumentException");
+        assertThat(next()).isEqualTo("good");
+    }
+
+    @Test
+    void aResumedTickCannotSwallowOwnerMailboxOverflowAsAMapperFailure() {
+        Mailbox full = new Mailbox(1);
+        SubscriptionManager<String> tight = new SubscriptionManager<>(full, timers, 2, diagnostics::add);
+        tight.reconcile(Subscription.interval(SubscriptionId.of("tick"), Duration.ofNanos(1), time -> "tick"));
+        tight.pause();
+        timers.advance(1);
+        full.enqueueFromOwner(new Mailbox.AppMessage("occupant"));
+
+        assertThatThrownBy(tight::resume)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("mailbox overflow");
+        assertThat(diagnostics).isEmpty();
+    }
 }

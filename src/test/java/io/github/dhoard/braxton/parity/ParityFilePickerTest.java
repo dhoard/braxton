@@ -1253,4 +1253,41 @@ class ParityFilePickerTest {
         FilePickerDemo.remove(root);
         assertThat(Files.exists(root)).isFalse();
     }
+
+    @Test
+    void aFileLinkIsListedButCannotBeChosenWhenFollowingIsDisabled() throws IOException {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path target = Files.createFile(root.resolve("target.txt"));
+        Path link = Files.createSymbolicLink(root.resolve("alias.txt"), target);
+        var picker = picker(FilePickerConfig.defaults().withDirectory(root).withFollowLinks(false));
+        var state = loaded(picker);
+        assertThat(entry(state, "alias.txt").selectable()).isFalse();
+        assertThat(send(picker, state, new FilePicker.Msg.Confirm()).outputs())
+                .containsExactly(new FilePicker.Output.Rejected(
+                        state.directory().resolve(link.getFileName()), FilePicker.Reason.LINK));
+    }
+
+    @Test
+    void fileLinkSelectabilityRespectsCanonicalRootAtListingTime() throws IOException {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Files.createSymbolicLink(root.resolve("inside"), Files.createFile(root.resolve("file")));
+        Files.createSymbolicLink(root.resolve("escape"), Files.createFile(temp.resolve("outside")));
+        var state =
+                loaded(picker(FilePickerConfig.defaults().withDirectory(root).withRoot(root)));
+        assertThat(entry(state, "inside").selectable()).isTrue();
+        assertThat(entry(state, "escape").selectable()).isFalse();
+    }
+
+    @Test
+    void confirmationRechecksDisabledLinksAfterTheListingChanges() throws IOException {
+        Path root = Files.createDirectory(temp.resolve("root"));
+        Path file = Files.createFile(root.resolve("file.txt"));
+        var picker = picker(FilePickerConfig.defaults().withDirectory(root).withFollowLinks(false));
+        var state = loaded(picker);
+        Files.delete(file);
+        Files.createSymbolicLink(file, Files.createFile(temp.resolve("target")));
+        assertThat(ran(picker, state, new FilePicker.Msg.Confirm()))
+                .isEqualTo(new FilePicker.Msg.Validated(
+                        state.epoch(), state.directory().resolve(file.getFileName()), FilePicker.Reason.LINK));
+    }
 }

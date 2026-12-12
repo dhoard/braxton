@@ -254,6 +254,8 @@ public final class History {
         Path directory = target.getParent();
         if (directory != null) {
             Files.createDirectories(directory);
+            // Directory aliases share the same lock file and must also share the JVM monitor.
+            target = directory.toRealPath().resolve(target.getFileName());
         }
         Path lock = lockFile(target);
         synchronized (monitor(target)) {

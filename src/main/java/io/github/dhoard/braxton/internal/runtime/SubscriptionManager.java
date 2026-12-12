@@ -139,23 +139,10 @@ public final class SubscriptionManager<Msg> {
             if (current == null) {
                 return;
             }
-            try {
-                Msg message = current.apply(System.nanoTime());
-                // Mapping runs on the source thread and can outlive removal,
-                // so the source's lifetime is rechecked before publishing the
-                // mapped value, not only before invoking application code. A
-                // mapper refresh alone keeps this source live.
-                if (message != null && mapper.get() != null) {
-                    emitter.accept(message, () -> mapper.get() != null);
-                }
-            } catch (RuntimeException failure) {
-                // A mapper is application code. Letting the failure escape
-                // ends this tick chain while reconcile still keeps the
-                // resource, which would leave a declared subscription
-                // permanently dead and unreported, so the failure is reported
-                // and the interval keeps ticking.
-                diagnostics.accept("subscription " + id + " mapper threw "
-                        + failure.getClass().getSimpleName());
+            Msg message = mapEmission(id, current, System.nanoTime(), diagnostics);
+            // Mapping can outlive removal. A mapper refresh alone keeps this source live.
+            if (message != null && mapper.get() != null) {
+                emitter.accept(message, () -> mapper.get() != null);
             }
         }
 
@@ -424,6 +411,18 @@ public final class SubscriptionManager<Msg> {
         };
     }
 
+    // Contain application mapper failures, not failures of delivery (such as owner overflow).
+    private static <T, Msg> Msg mapEmission(
+            SubscriptionId id, Function<T, Msg> mapper, T value, Consumer<String> diagnostics) {
+        try {
+            return mapper.apply(value);
+        } catch (RuntimeException failure) {
+            diagnostics.accept(
+                    "subscription " + id + " mapper threw " + failure.getClass().getSimpleName());
+            return null;
+        }
+    }
+
     private Live start(Subscription<Msg> leaf) {
         ScopeManager.Origin origin = origin(leaf.id());
         if (leaf instanceof Subscription.Interval<Msg> interval) {
@@ -454,10 +453,11 @@ public final class SubscriptionManager<Msg> {
         }
         if (leaf instanceof Subscription.Source<Msg> source) {
             AtomicReference<Function<Object, Msg>> mapper = new AtomicReference<>(source.mapper());
+            SubscriptionId id = source.id();
             Consumer<Object> emitter = value -> {
                 Function<Object, Msg> current = mapper.get();
                 if (current != null) {
-                    Msg message = current.apply(value);
+                    Msg message = mapEmission(id, current, value, diagnostics);
                     // Removal/failed startup may have invalidated this callback while its
                     // application mapper was running. A captured function is not liveness.
                     if (mapper.get() != null) {

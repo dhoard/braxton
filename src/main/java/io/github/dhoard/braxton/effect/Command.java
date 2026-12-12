@@ -242,7 +242,10 @@ public sealed interface Command<Msg> {
         @Override
         public <Msg2> Command<Msg2> map(Function<? super Msg, ? extends Msg2> mapper) {
             Objects.requireNonNull(mapper, "mapper");
-            return new MonotonicTime<>(this.mapper.andThen(mapper));
+            return new MonotonicTime<>(now -> {
+                Msg message = this.mapper.apply(now);
+                return message == null ? null : mapper.apply(message);
+            });
         }
     }
 
@@ -295,7 +298,10 @@ public sealed interface Command<Msg> {
         @Override
         public <Msg2> Command<Msg2> map(Function<? super Msg, ? extends Msg2> mapper) {
             Objects.requireNonNull(mapper, "mapper");
-            return new Exec<>(request, this.mapper.andThen(mapper));
+            return new Exec<>(request, result -> {
+                Msg message = this.mapper.apply(result);
+                return message == null ? null : mapper.apply(message);
+            });
         }
     }
 

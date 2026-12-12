@@ -133,7 +133,9 @@ final class FilePickerIo {
                 kind == Kind.DIRECTORY && (!link || (config.followLinks() && reachable(path, directory, root)));
         boolean selectable = switch (kind) {
             case FILE ->
-                config.selects(Kind.FILE) && config.allows(path.getFileName().toString());
+                config.selects(Kind.FILE)
+                        && config.allows(path.getFileName().toString())
+                        && (!link || (config.followLinks() && (root == null || reachable(path, directory, root))));
             case DIRECTORY -> navigable && config.selects(Kind.DIRECTORY);
             default -> false;
         };
@@ -226,6 +228,9 @@ final class FilePickerIo {
      * reader can be reported truthfully.</p>
      */
     static Msg check(Path path, long epoch, FilePickerConfig config) {
+        if (!config.followLinks() && Files.isSymbolicLink(path)) {
+            return new Msg.Validated(epoch, path, Reason.LINK);
+        }
         BasicFileAttributes facts = facts(path);
         if (facts == null) {
             return new Msg.Validated(epoch, path, Reason.MISSING);

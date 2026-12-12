@@ -147,4 +147,15 @@ class GeometryTest {
         assertThat(Border.DOUBLE.isVisible()).isTrue();
         assertThat(Alignment.values()).containsExactly(Alignment.START, Alignment.CENTER, Alignment.END);
     }
+
+    @Test
+    void overlappingRectanglesRemainSymmetricAcrossTheIntegerBoundary() {
+        int edge = Integer.MAX_VALUE;
+        var wide = new Rect(edge - 3, edge - 2, 9, 10);
+        var tall = new Rect(edge - 1, edge - 4, 10, 7);
+        var overlap = new Rect(edge - 1, edge - 2, 7, 5);
+        assertThat(wide.clip(tall)).isEqualTo(overlap);
+        assertThat(tall.clip(wide)).isEqualTo(overlap);
+        assertThat(overlap.contains(edge, edge)).isTrue();
+    }
 }

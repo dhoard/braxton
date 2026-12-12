@@ -60,4 +60,13 @@ class SharedEnginesTest {
         assertThat(scroll.ensureVisible(-1).offset()).isZero();
         assertThat(scroll.lastVisibleExclusive()).isEqualTo(10);
     }
+
+    @Test
+    void pagingClampsEvenWhenTheRequestedMovementExceedsAnInteger() {
+        VirtualScroll scroll = VirtualScroll.of(100, 10).scrollTo(30);
+        assertThat(scroll.page(Integer.MAX_VALUE).offset()).isEqualTo(scroll.maxOffset());
+        assertThat(scroll.page(Integer.MIN_VALUE).offset()).isZero();
+        var large = VirtualScroll.of(Integer.MAX_VALUE, 10).scrollTo(Integer.MAX_VALUE - 12);
+        assertThat(large.page(2).offset()).isEqualTo(large.maxOffset());
+    }
 }

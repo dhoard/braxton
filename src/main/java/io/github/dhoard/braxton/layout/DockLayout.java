@@ -75,7 +75,7 @@ public final class DockLayout {
             Size size = sizes.get(edge);
             if (size == null) continue;
             int height = Math.min(rows, Math.max(0, size.rows()));
-            Rect rect = new Rect(row, col, height, cols);
+            Rect rect = new Rect(edge == Edge.TOP ? row : row + (rows - height), col, height, cols);
             result.put(edge, rect);
             if (edge == Edge.TOP) row += height;
             rows -= height;

@@ -77,6 +77,17 @@ final class RuntimeTerminal {
     volatile boolean stopping;
 
     /**
+     * A write lost the race with shutdown, not a failure of the terminal.
+     */
+    static final class Stopping extends IllegalStateException {
+        private static final long serialVersionUID = 1L;
+
+        Stopping() {
+            super("runtime is stopping");
+        }
+    }
+
+    /**
      * Whether the terminal has been given back, so nothing may read or write it.
      */
     volatile boolean released;
@@ -284,7 +295,7 @@ final class RuntimeTerminal {
 
     void writeOutput(String data) {
         synchronized (outputLock) {
-            if (stopping) throw new IllegalStateException("runtime is stopping");
+            if (stopping) throw new Stopping();
             // A released terminal belongs to a child process or to the shell: a frame written now
             // would land on top of whatever that process is drawing.
             if (released) throw new IllegalStateException("terminal is released for a handoff");
@@ -297,7 +308,7 @@ final class RuntimeTerminal {
      */
     void writeFrame(String data) {
         synchronized (outputLock) {
-            if (stopping) throw new IllegalStateException("runtime is stopping");
+            if (stopping) throw new Stopping();
             if (released) throw new IllegalStateException("terminal is released for a handoff");
             writeSynchronized(data);
         }

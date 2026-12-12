@@ -558,4 +558,39 @@ class TerminalHandoffTest {
             case SuspendResult.Failed failed -> "suspend:failed";
         };
     }
+
+    @Test
+    void aForcedStopDoesNotWaitForAnActiveChildToExitOnItsOwn(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+        try (TestTerminal fixture = new TestTerminal()) {
+            var ready = directory.resolve("ready");
+            var loop = new AtomicReference<RuntimeLoop<List<String>, String>>();
+            var result = new AtomicReference<ExitResult>();
+            var program = scene((model, message) -> message.equals("run")
+                    ? exec("/bin/sh", "-c", "touch \"$1\"; exec sleep 30", "sh", ready.toString())
+                    : null);
+            Thread owner = Thread.ofVirtual()
+                    .start(() -> result.set(run(
+                            fixture,
+                            options(Duration.ofMillis(200)),
+                            program,
+                            services(new ManualTimers()),
+                            "r",
+                            loop)));
+            try {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (!java.nio.file.Files.exists(ready) && System.nanoTime() - deadline < 0) {
+                    Thread.sleep(10);
+                }
+                assertThat(ready).exists();
+                assertThat(loop.get().requestStop(ExitResult.interrupted())).isTrue();
+                assertThat(owner.join(Duration.ofSeconds(3))).isTrue();
+                assertThat(result.get().kind()).isEqualTo(ExitResult.Kind.INTERRUPTED);
+                assertThat(fixture.state()).isEqualTo(Terminal.State.CLOSED);
+            } finally {
+                if (owner.isAlive()) owner.interrupt();
+                owner.join(30_000);
+            }
+        }
+    }
 }

@@ -79,7 +79,8 @@ public record VirtualScroll(int itemCount, int viewportRows, int offset) {
      * @return moves the window by the requested signed number of viewport pages
      */
     public VirtualScroll page(int delta) {
-        return scrollTo(offset + delta * Math.max(1, viewportRows));
+        long target = offset + (long) delta * Math.max(1, viewportRows);
+        return scrollTo(Math.clamp(target, 0, maxOffset()));
     }
 
     /**

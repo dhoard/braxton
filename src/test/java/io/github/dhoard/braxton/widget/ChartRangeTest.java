@@ -138,4 +138,12 @@ class ChartRangeTest {
                 .isEqualTo("1E+13");
         assertThat(BlockGlyphs.value(1.5e300)).isEqualTo("1.5E+300");
     }
+
+    @Test
+    void oppositeFiniteExtremesStillHaveAFiniteScale() {
+        var range = ChartRange.of(-Double.MAX_VALUE, Double.MAX_VALUE);
+        assertThat(range.fraction(range.min())).isZero();
+        assertThat(range.fraction(0)).isEqualTo(0.5);
+        assertThat(range.fraction(range.max())).isOne();
+    }
 }

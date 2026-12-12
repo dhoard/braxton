@@ -101,4 +101,21 @@ class PaginatorPointerTest {
         paginator.onPointer(report, new Rect(0, 0, 1, 40), state, produced::add);
         return produced.stream().findFirst();
     }
+
+    @Test
+    void aSingleDotFallbackNamesTheCurrentPageAtItsPaintedPosition() {
+        Paginator.Model state = model(1, 3);
+        assertThat(Paginator.render(state, config(), 1).plainText()).isEqualTo(Paginator.DEFAULT_ACTIVE_DOT);
+        assertThat(Paginator.pageAt(state, config(), 1, 0)).hasValue(1);
+        assertThat(Paginator.pageAt(state, config(), 1, 2)).isEmpty();
+    }
+
+    @Test
+    void aTruncationEllipsisIsNotAClickableDot() {
+        var wide = config().withAppearance(Paginator.Appearance.dots().withActiveDot("\uD83D\uDD35"));
+        Paginator.Model state = model(0, 3);
+        assertThat(Paginator.render(state, wide, 1).plainText()).isEqualTo(Paginator.ELLIPSIS);
+        assertThat(Paginator.pageAt(state, wide, 1, 0)).isEmpty();
+        assertThat(Paginator.pageAt(state, wide, 2, 1)).hasValue(0);
+    }
 }

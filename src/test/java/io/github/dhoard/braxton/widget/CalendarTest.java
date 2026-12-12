@@ -360,4 +360,32 @@ class CalendarTest {
                 recorded::add);
         return recorded;
     }
+
+    @Test
+    void firstSupportedMonthLeavesLeadingCellsBlank() {
+        Calendar sundayFirst = new Calendar(Calendar.Config.defaults().withFirstDayOfWeek(DayOfWeek.SUNDAY));
+        Element<Calendar.Msg> root = sundayFirst.element(Calendar.Model.of(LocalDate.MIN));
+        assertThat(ElementScreen.render(root, 8, 20).lines().get(2)).isEqualTo("    1  2  3  4  5  6");
+        assertThat(press(root, 8, 20, 2, 0)).isEmpty();
+        assertThat(press(root, 8, 20, 2, 3)).containsExactly(new Calendar.Msg.Activate());
+    }
+
+    @Test
+    void lastSupportedMonthLeavesTrailingCellsBlank() {
+        Element<Calendar.Msg> root = calendar.element(Calendar.Model.of(LocalDate.MAX));
+        assertThat(ElementScreen.render(root, 8, 20).lines().get(6)).isEqualTo("27 28 29 30 31");
+        assertThat(press(root, 8, 20, 6, 12)).containsExactly(new Calendar.Msg.Activate());
+        assertThat(press(root, 8, 20, 6, 15)).isEmpty();
+    }
+
+    @Test
+    void aDayClippedBeyondTheRightEdgeIsNotAPointerTarget() {
+        List<Calendar.Msg> recorded = new ArrayList<>();
+        calendar.onPointer(
+                PointerEvent.press(PointerButton.LEFT, Modifiers.NONE, 3, 8),
+                new Rect(0, 0, 8, 8),
+                Calendar.Model.of(NOVEMBER_18),
+                recorded::add);
+        assertThat(recorded).isEmpty();
+    }
 }

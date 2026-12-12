@@ -132,4 +132,20 @@ class CapabilitiesTest {
             assertThat(facts.report().results()).hasSize(4);
         }
     }
+
+    @Test
+    void subMillisecondProbeTimeoutDoesNotWaitIndefinitelyForALateReply() throws Exception {
+        CapabilityProbe late = (question, timeout) -> {
+            if (!question.equals("?1000")) return Optional.empty();
+            try {
+                Thread.sleep(500L);
+                return Optional.of("yes");
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return Optional.empty();
+            }
+        };
+        Capabilities caps = Capabilities.inspect("linux", late, Duration.ofNanos(500_000));
+        assertThat(caps.report().result(Capability.MOUSE).source()).isEqualTo(CapabilitySource.FALLBACK);
+    }
 }

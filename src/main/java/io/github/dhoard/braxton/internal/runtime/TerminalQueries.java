@@ -306,7 +306,6 @@ public final class TerminalQueries<Msg> {
             Runnable onDelivered) {
         ScopeManager.Origin origin = scopes == null ? null : scopes.capture(path);
         TerminalQuery.Reply immediate;
-        Pending<Msg> sending = null;
         String freed;
         synchronized (lock) {
             if (closed) {
@@ -317,18 +316,14 @@ public final class TerminalQueries<Msg> {
                 // A session fact, not a terminal question: no bytes, no deadline, no correlation.
                 immediate = presentation.get();
             } else if (entries.size() >= maxOutstanding) {
-                immediate = new TerminalQuery.Reply.Rejected(query, wire.size());
+                immediate = new TerminalQuery.Reply.Rejected(query, entries.size());
             } else {
                 Pending<Msg> pending = new Pending<>(id, query, mapper, origin, onDelivered);
                 entries.put(id, pending);
                 immediate = null;
-                if (!wire.containsKey(query.kind())) {
-                    wire.put(query.kind(), pending);
-                    sending = pending;
-                }
             }
         }
-        if (freed != null && (sending == null || !freed.equals(query.kind()))) {
+        if (freed != null && !freed.equals(query.kind())) {
             advance(freed);
         }
         if (immediate != null) {
@@ -336,9 +331,8 @@ public final class TerminalQueries<Msg> {
             if (onDelivered != null) onDelivered.run();
             return;
         }
-        if (sending != null) {
-            send(sending);
-        }
+        // A replacement must wait behind earlier submissions of the same kind.
+        advance(query.kind());
     }
 
     /**

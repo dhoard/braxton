@@ -749,12 +749,20 @@ public final class Paginator
             return OptionalInt.empty();
         }
         int largest = Math.min(Math.min(look.maxDots(), pages), columns / 2 + 1);
-        int size = 1;
+        int size = 0;
         for (int candidate = largest; candidate >= 1; candidate--) {
             if (windowLine(state.page(), pages, candidate, look).columns() <= columns) {
                 size = candidate;
                 break;
             }
+        }
+        if (size == 0) {
+            // Like dots(), fall back to the active dot alone, excluding any truncation ellipsis.
+            StyledText dot = StyledText.of(look.activeDot(), look.activeStyle());
+            int painted = dot.columns() <= columns
+                    ? dot.columns()
+                    : fit(dot, columns).columns() - TextMeasure.columns(ELLIPSIS);
+            return column < painted ? OptionalInt.of(state.page()) : OptionalInt.empty();
         }
         int start = windowStart(state.page(), pages, size);
         int end = start + size;

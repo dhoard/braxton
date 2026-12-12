@@ -306,4 +306,12 @@ class ScrollbarTest {
     private static PointerEvent wheel(PointerButton direction) {
         return PointerEvent.wheel(direction, Modifiers.NONE, 0, 0);
     }
+
+    @Test
+    void theLastWindowKeepsTheThumbAtTheBottomEvenWhenItsSquareOverflowsAnInt() {
+        var end = Scrollbar.Model.of(Integer.MAX_VALUE, 1_000_000_000, 2_000_000_000);
+        var thumb = Scrollbar.thumb(end);
+        assertThat(thumb.size()).isEqualTo(500_000_000);
+        assertThat(thumb.start() + thumb.size()).isEqualTo(end.window());
+    }
 }

@@ -173,4 +173,19 @@ class CommandTest {
         assertThat(command).isInstanceOf(Command.Delay.class);
         assertThat(((Command.Delay<String>) command).delay()).isEqualTo(Duration.ofDays(100_000));
     }
+
+    @Test
+    void mappingADeclinedClockReadingCannotCreateAMessage() {
+        Command<String> clock = Command.monotonicTime(now -> null);
+        Command<Integer> mapped = clock.map(value -> 42);
+        assertThat(((Command.MonotonicTime<Integer>) mapped).mapper().apply(7L)).isNull();
+    }
+
+    @Test
+    void mappingADeclinedProcessResultCannotCreateAMessage() {
+        Command<String> process = Command.exec(ProcessRequest.of("unused"), result -> null);
+        Command<Integer> mapped = process.map(value -> 42);
+        assertThat(((Command.Exec<Integer>) mapped).mapper().apply(new ProcessResult.Rejected("unavailable")))
+                .isNull();
+    }
 }

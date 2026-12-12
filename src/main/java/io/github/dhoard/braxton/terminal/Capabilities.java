@@ -204,7 +204,7 @@ public record Capabilities(
         });
         worker.start();
         try {
-            worker.join(timeout.toMillis());
+            if (!worker.join(timeout)) expired.set(true);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } finally {

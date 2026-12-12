@@ -423,19 +423,22 @@ public final class Calendar
             return;
         }
         PointerEvent local = pointer.localTo(bounds.row(), bounds.col());
-        if (local.row() < HEADER_ROWS || local.row() >= bounds.rows() || local.column() < 0) {
+        if (local.row() < HEADER_ROWS
+                || local.row() >= bounds.rows()
+                || local.column() < 0
+                || local.column() >= bounds.cols()) {
             return;
         }
         int day = local.column() / cellColumns(bounds.cols());
         if (day >= 7) {
             return;
         }
-        LocalDate date = gridStart(YearMonth.from(model.selected()), config.firstDayOfWeek())
-                .plusDays((long) (local.row() - HEADER_ROWS) * 7 + day);
-        if (!YearMonth.from(date).equals(YearMonth.from(model.selected()))) {
-            // Only a day of the shown month is painted, so only one of those is a target.
+        YearMonth month = YearMonth.from(model.selected());
+        long number = (long) (local.row() - HEADER_ROWS) * 7 + day + 1 - leadingBlanks(month, config.firstDayOfWeek());
+        if (number < 1 || number > month.lengthOfMonth()) {
             return;
         }
+        LocalDate date = month.atDay((int) number);
         emit.accept(date.equals(model.selected()) ? new Msg.Activate() : new Msg.Select(date));
     }
 
@@ -469,10 +472,10 @@ public final class Calendar
         if (bounds.rows() > 1) {
             paintWeekdays(surface, bounds, cell, right, resolved);
         }
-        LocalDate start = gridStart(month, config.firstDayOfWeek());
+        int blanks = leadingBlanks(month, config.firstDayOfWeek());
         int weeks = Math.min(weeks(month, config.firstDayOfWeek()), bounds.rows() - HEADER_ROWS);
         for (int week = 0; week < weeks; week++) {
-            paintWeek(surface, bounds, model, month, start, week, cell, right, resolved);
+            paintWeek(surface, bounds, model, month, blanks, week, cell, right, resolved);
         }
     }
 
@@ -514,9 +517,13 @@ public final class Calendar
      * @return the date the first cell paints
      */
     static LocalDate gridStart(YearMonth month, DayOfWeek firstDayOfWeek) {
+        return month.atDay(1).minusDays(leadingBlanks(month, firstDayOfWeek));
+    }
+
+    // Blank cells need no date: the neighboring month may be outside LocalDate's range.
+    private static int leadingBlanks(YearMonth month, DayOfWeek firstDayOfWeek) {
         DayOfWeek first = firstDayOfWeek == null ? DayOfWeek.MONDAY : firstDayOfWeek;
-        int offset = Math.floorMod(month.atDay(1).getDayOfWeek().getValue() - first.getValue(), 7);
-        return month.atDay(1).minusDays(offset);
+        return Math.floorMod(month.atDay(1).getDayOfWeek().getValue() - first.getValue(), 7);
     }
 
     /**
@@ -527,9 +534,7 @@ public final class Calendar
      * @return four, five or six
      */
     static int weeks(YearMonth month, DayOfWeek firstDayOfWeek) {
-        DayOfWeek first = firstDayOfWeek == null ? DayOfWeek.MONDAY : firstDayOfWeek;
-        int offset = Math.floorMod(month.atDay(1).getDayOfWeek().getValue() - first.getValue(), 7);
-        return (offset + month.lengthOfMonth() + 6) / 7;
+        return (leadingBlanks(month, firstDayOfWeek) + month.lengthOfMonth() + 6) / 7;
     }
 
     /**
@@ -577,7 +582,7 @@ public final class Calendar
             Rect bounds,
             Model model,
             YearMonth month,
-            LocalDate start,
+            int blanks,
             int week,
             int cell,
             int right,
@@ -590,10 +595,11 @@ public final class Calendar
             if (col >= right) {
                 break;
             }
-            LocalDate date = start.plusDays((long) week * 7 + day);
-            if (!YearMonth.from(date).equals(month)) {
+            int number = week * 7 + day + 1 - blanks;
+            if (!month.isValidDay(number)) {
                 continue;
             }
+            LocalDate date = month.atDay(number);
             boolean marked = date.equals(model.selected());
             Style style = marked
                     ? dayStyle

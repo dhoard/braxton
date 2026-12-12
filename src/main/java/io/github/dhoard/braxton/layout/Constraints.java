@@ -52,8 +52,8 @@ public final class Constraints {
         int[] weights = new int[count];
         int[] minimums = new int[count];
         int[] maximums = new int[count];
-        int weightTotal = 0;
-        int used = 0;
+        long weightTotal = 0;
+        long used = 0;
 
         for (int i = 0; i < count; i++) {
             int minimum = 0;
@@ -96,7 +96,7 @@ public final class Constraints {
             used = 0;
             for (int size : result) used += size;
         }
-        int remaining = space - used;
+        int remaining = (int) (space - used);
         if (remaining > 0 && weightTotal > 0) {
             long assignedShares = 0;
             long[] shares = new long[count];
@@ -123,6 +123,11 @@ public final class Constraints {
             }
         }
         return result;
+    }
+
+    // Reserve gaps before solving, without wrapping an oversized reservation back into space.
+    static int afterGaps(int cells, int count, int gap) {
+        return (int) Math.max(0L, cells - (long) Math.max(0, gap) * Math.max(0, count - 1));
     }
 
     /**

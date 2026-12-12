@@ -136,4 +136,34 @@ class ImageAssetTest {
         assertThat(loaded.width()).isEqualTo(1);
         assertThat(loaded.height()).isEqualTo(1);
     }
+
+    @Test
+    void decodingReleasesTheImageIoCacheFile(@TempDir Path directory) throws IOException {
+        Path source = directory.resolve("pixel.png");
+        ImageIO.write(new BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB), "png", source.toFile());
+        checkCacheCleanup(directory, () -> ImageAsset.load(source));
+    }
+
+    @Test
+    void anUnsupportedFormatAlsoReleasesTheImageIoCacheFile(@TempDir Path directory) throws IOException {
+        Path source = Files.writeString(directory.resolve("broken.png"), "not an image");
+        checkCacheCleanup(
+                directory,
+                () -> assertThatThrownBy(() -> ImageAsset.load(source)).isInstanceOf(IOException.class));
+    }
+
+    private void checkCacheCleanup(Path directory, org.junit.jupiter.api.function.Executable load) throws IOException {
+        Path cache = Files.createDirectory(directory.resolve("cache"));
+        var previous = ImageIO.getCacheDirectory();
+        boolean enabled = ImageIO.getUseCache();
+        try {
+            ImageIO.setCacheDirectory(cache.toFile());
+            ImageIO.setUseCache(true);
+            org.junit.jupiter.api.Assertions.assertDoesNotThrow(load);
+            assertThat(cache).isEmptyDirectory();
+        } finally {
+            ImageIO.setUseCache(enabled);
+            ImageIO.setCacheDirectory(previous);
+        }
+    }
 }

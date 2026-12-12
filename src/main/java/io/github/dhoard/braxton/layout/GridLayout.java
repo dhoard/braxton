@@ -53,17 +53,17 @@ public final class GridLayout {
             int rowGap,
             int colGap) {
         if (rows <= 0 || cols <= 0 || bounds.isEmpty()) return List.of();
-        int[] rowSizes = Constraints.solve(bounds.rows() - Math.max(0, rowGap) * (rows - 1), padded(rowSpecs, rows));
-        int[] colSizes = Constraints.solve(bounds.cols() - Math.max(0, colGap) * (cols - 1), padded(colSpecs, cols));
+        int[] rowSizes = Constraints.solve(Constraints.afterGaps(bounds.rows(), rows, rowGap), padded(rowSpecs, rows));
+        int[] colSizes = Constraints.solve(Constraints.afterGaps(bounds.cols(), cols, colGap), padded(colSpecs, cols));
         List<Rect> result = new ArrayList<>(rows * cols);
         int rowStart = bounds.row();
         for (int row = 0; row < rows; row++) {
             int colStart = bounds.col();
             for (int col = 0; col < cols; col++) {
                 result.add(new Rect(rowStart, colStart, rowSizes[row], colSizes[col]).clip(bounds));
-                colStart += colSizes[col] + Math.max(0, colGap);
+                colStart = (int) Math.min(Integer.MAX_VALUE, (long) colStart + colSizes[col] + Math.max(0, colGap));
             }
-            rowStart += rowSizes[row] + Math.max(0, rowGap);
+            rowStart = (int) Math.min(Integer.MAX_VALUE, (long) rowStart + rowSizes[row] + Math.max(0, rowGap));
         }
         return List.copyOf(result);
     }

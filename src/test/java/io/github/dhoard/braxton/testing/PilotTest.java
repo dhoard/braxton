@@ -31,6 +31,8 @@ import io.github.dhoard.braxton.input.InputEvent;
 import io.github.dhoard.braxton.input.Key;
 import io.github.dhoard.braxton.layout.Viewport;
 import io.github.dhoard.braxton.mvu.Component;
+import io.github.dhoard.braxton.mvu.ComponentId;
+import io.github.dhoard.braxton.mvu.ComponentPath;
 import io.github.dhoard.braxton.mvu.InitContext;
 import io.github.dhoard.braxton.mvu.Never;
 import io.github.dhoard.braxton.mvu.Update;
@@ -202,5 +204,148 @@ class PilotTest {
 
         assertThat(pilot.model().last()).isEqualTo("z");
         assertThat(pilot.model().child()).isZero();
+    }
+
+    private record Program(Command<String> command) implements Component<String, String, Never> {
+        @Override
+        public Update<String, String, Never> init(InitContext context) {
+            return Update.next("");
+        }
+
+        @Override
+        public Update<String, String, Never> update(String model, String message) {
+            return switch (message) {
+                case "start" -> Update.next(model, command);
+                case "cancel" -> Update.next(model, Command.cancel(Counter.TIMER));
+                case "print" -> Update.next(model, Command.println("updated"));
+                default -> Update.next(model + message);
+            };
+        }
+
+        @Override
+        public Element<String> view(String model, ViewContext context) {
+            return Elements.text(model);
+        }
+    }
+
+    private static Pilot<String, String> start(Command<String> command) {
+        return Pilot.of(new Program(command), event -> "").dispatch("start");
+    }
+
+    private static Command<String> later(String message) {
+        return Command.delay(Counter.TIMER, Duration.ofSeconds(1), message, "rejected");
+    }
+
+    @Test
+    void aNewDelayReplacesTheEarlierRegistration() {
+        var pilot = pilot().dispatch("later").advance(Duration.ofMillis(500)).dispatch("later");
+        assertThat(pilot.advance(Duration.ofMillis(500)).model().child()).isZero();
+        assertThat(pilot.advance(Duration.ofMillis(500)).model().child()).isOne();
+    }
+
+    @Test
+    void taskReplacementInvalidatesADelayWithTheSameId() {
+        var pilot =
+                start(Command.batch(later("stale"), Command.task(Counter.TIMER, () -> "task", v -> v, e -> "error")));
+        assertThat(pilot.advance(Duration.ofSeconds(1)).model()).isEqualTo("task");
+    }
+
+    @Test
+    void sameLocalDelayIdCanBeCanceledInOneScopeWithoutAffectingItsSibling() {
+        var a = ComponentPath.ROOT.append(ComponentId.of("a"));
+        var b = ComponentPath.ROOT.append(ComponentId.of("b"));
+        var pilot = start(Command.batch(
+                later("a").scoped(a),
+                later("b").scoped(b),
+                Command.<String>cancel(Counter.TIMER).scoped(a)));
+        assertThat(pilot.advance(Duration.ofSeconds(1)).model()).isEqualTo("b");
+    }
+
+    @Test
+    void cancelAllOnlyAffectsDescendantsOfItsScope() {
+        var a = ComponentPath.ROOT.append(ComponentId.of("a"));
+        var child = ComponentPath.ROOT.append(ComponentId.of("child"));
+        var pilot = start(Command.batch(
+                later("root"),
+                later("child").scoped(child).scoped(a),
+                Command.<String>cancelAll().scoped(a)));
+        assertThat(pilot.advance(Duration.ofSeconds(1)).model()).isEqualTo("root");
+    }
+
+    @Test
+    void aNullClockReadingDeclinesDelivery() {
+        assertThat(start(Command.monotonicTime(now -> null)).model()).isEmpty();
+    }
+
+    @Test
+    void nullTaskResultsAreNotDispatchedOrReportedAsMapperFailures() {
+        assertThat(start(Command.task(Counter.TIMER, () -> 1, v -> null, e -> "error"))
+                        .model())
+                .isEmpty();
+    }
+
+    @Test
+    void sequenceWaitsForDelayAndCancellationStopsItsRemainingSteps() {
+        Command<String> sequence = Command.sequence(later("a"), Command.dispatch("b"));
+        var pilot = start(sequence);
+        assertThat(pilot.model()).isEmpty();
+        assertThat(pilot.advance(Duration.ofSeconds(1)).model()).isEqualTo("ab");
+        assertThat(start(sequence)
+                        .dispatch("cancel")
+                        .advance(Duration.ofSeconds(1))
+                        .model())
+                .isEmpty();
+    }
+
+    @Test
+    void batchAsSequenceStepWaitsForAllMembers() {
+        var pilot = start(Command.sequence(Command.batch(later("a"), Command.dispatch("b")), Command.dispatch("c")));
+        assertThat(pilot.model()).isEqualTo("b");
+        assertThat(pilot.advance(Duration.ofSeconds(1)).model()).isEqualTo("bac");
+    }
+
+    @Test
+    void afterUpdateWaitsForTheTransitionButDispatchDoesNot() {
+        assertThat(start(Command.sequence(Command.dispatch("print"), Command.println("next")))
+                        .printedLines())
+                .containsExactly("next", "updated");
+        assertThat(start(Command.sequence(Command.afterUpdate("print"), Command.println("next")))
+                        .printedLines())
+                .containsExactly("updated", "next");
+    }
+
+    @Test
+    void quitDiscardsPendingMessagesTimersAndSubsequentCommands() {
+        var pilot = start(Command.batch(later("a"), Command.dispatch("b"), Command.quit(7), Command.println("late")));
+        assertThat(pilot.quitStatus()).hasValue(7);
+        assertThat(pilot.advance(Duration.ofSeconds(1)).model()).isEmpty();
+        assertThat(pilot.printedLines()).isEmpty();
+    }
+
+    @Test
+    void initDispatchesAreDrainedBeforeTheFirstExternalMessage() {
+        Component<String, String, Never> seeded = new Component<>() {
+            @Override
+            public Update<String, String, Never> init(InitContext context) {
+                return Update.next("", Command.dispatch("initial"));
+            }
+
+            @Override
+            public Update<String, String, Never> update(String model, String message) {
+                return Update.next(model + message);
+            }
+
+            @Override
+            public Element<String> view(String model, ViewContext context) {
+                return Elements.text(model);
+            }
+        };
+        assertThat(Pilot.of(seeded, event -> "").model()).isEqualTo("initial");
+    }
+
+    @Test
+    void aDelayWithoutAMessageStillCompletesItsSequence() {
+        var pilot = start(Command.sequence(later(null), Command.dispatch("done")));
+        assertThat(pilot.advance(Duration.ofSeconds(1)).model()).isEqualTo("done");
     }
 }

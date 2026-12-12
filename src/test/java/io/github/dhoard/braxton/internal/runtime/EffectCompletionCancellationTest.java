@@ -146,4 +146,47 @@ class EffectCompletionCancellationTest {
         assertThat(((Mailbox.AppMessage) mailbox.poll(0)).payload()).isEqualTo("fresh");
         assertThat(mailbox.size()).isZero();
     }
+
+    @Test
+    void cancelingDuringSuccessMappingStopsTheSequence() throws Exception {
+        verifyCanceledSequence(false);
+    }
+
+    @Test
+    void cancelingDuringFailureMappingStopsTheSequence() throws Exception {
+        verifyCanceledSequence(true);
+    }
+
+    private void verifyCanceledSequence(boolean fail) throws Exception {
+        Mailbox mailbox = new Mailbox(8);
+        CountDownLatch mapping = new CountDownLatch(1);
+        CompletableFuture<Void> release = new CompletableFuture<>();
+        Function<Object, String> blocked = value -> {
+            mapping.countDown();
+            release.join();
+            Thread.interrupted();
+            return "obsolete";
+        };
+        try (var worker = java.util.concurrent.Executors.newSingleThreadExecutor()) {
+            RuntimeServices services = new RuntimeServices(() -> 0L, worker, new ManualTimers(), message -> {});
+            EffectRunner<String> runner = new EffectRunner<>(mailbox, services, null, 1);
+            runner.interpret(Command.sequence(
+                    Command.task(
+                            ID,
+                            () -> {
+                                if (fail) throw new IllegalStateException("failed");
+                                return "success";
+                            },
+                            blocked::apply,
+                            blocked::apply),
+                    Command.quit()));
+            try {
+                assertThat(mapping.await(3, TimeUnit.SECONDS)).isTrue();
+                runner.interpret(Command.cancel(ID));
+            } finally {
+                release.complete(null);
+            }
+        }
+        assertThat(mailbox.poll(0)).as("neither a result nor a continuation").isNull();
+    }
 }

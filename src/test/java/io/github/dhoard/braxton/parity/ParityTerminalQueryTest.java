@@ -601,4 +601,36 @@ class ParityTerminalQueryTest {
             assertThat(fixture.outputText()).contains("38;2;240;68;56");
         }
     }
+
+    @Test
+    void rejectionCountsQueuedQueriesAsOutstanding() {
+        Engine engine = new Engine();
+        for (int i = 0; i < 4; i++) {
+            engine.ask("cursor-" + i, new TerminalQuery.CursorPosition());
+        }
+        TerminalQuery query = new TerminalQuery.CursorPosition();
+        engine.ask("extra", query);
+        assertThat(engine.delivered).containsExactly(new TerminalQuery.Reply.Rejected(query, 4));
+    }
+
+    @Test
+    void replacingTheActiveQueryDoesNotJumpAheadOfAnOlderWaitingQuery() {
+        Engine engine = new Engine();
+        TerminalQuery query = new TerminalQuery.CursorPosition();
+        engine.ask("active", query);
+        List<String> answered = new ArrayList<>();
+        for (String id : List.of("waiting", "active")) {
+            engine.queries.submit(
+                    EffectId.of(id),
+                    query,
+                    reply -> {
+                        answered.add(id);
+                        return reply;
+                    },
+                    ComponentPath.ROOT);
+        }
+        engine.queries.accept(new TerminalReply.Control("1;1", 'R'));
+        engine.queries.accept(new TerminalReply.Control("2;2", 'R'));
+        assertThat(answered).containsExactly("waiting", "active");
+    }
 }

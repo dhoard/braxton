@@ -145,6 +145,11 @@ public record ChartRange(double min, double max) {
             // A flat axis has no ends to be between, so everything is in the middle of it.
             return 0.5;
         }
+        if (Double.isInfinite(span)) {
+            // Opposite finite extremes can overflow their difference. Scale both distances equally.
+            double position = (value * 0.5 - min * 0.5) / (max * 0.5 - min * 0.5);
+            return Math.clamp(position, 0.0, 1.0);
+        }
         return Math.max(0.0, Math.min(1.0, (value - min) / span));
     }
 

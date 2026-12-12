@@ -272,7 +272,10 @@ final class FilePickerEditing {
     Reason rejected(Entry entry) {
         return switch (entry.kind()) {
             case MISSING -> Reason.MISSING;
-            case FILE -> config.selects(Kind.FILE) ? Reason.EXTENSION : Reason.KIND;
+            case FILE -> {
+                if (!config.selects(Kind.FILE)) yield Reason.KIND;
+                yield entry.link() && config.allows(entry.name()) ? Reason.LINK : Reason.EXTENSION;
+            }
             case DIRECTORY -> Reason.LINK;
             case OTHER -> Reason.KIND;
         };

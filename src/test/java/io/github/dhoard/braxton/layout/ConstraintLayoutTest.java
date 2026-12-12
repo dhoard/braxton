@@ -134,4 +134,59 @@ class ConstraintLayoutTest {
         assertThat(ScrollLayout.thumb(new Rect(0, 0, 10, 1), new Size(5, 1), 0, true))
                 .isEqualTo(new Rect(0, 0, 10, 1));
     }
+
+    @Test
+    void bottomDockOccupiesTheLastRowsInsteadOfOverlappingCenter() {
+        Map<DockLayout.Edge, Rect> docked = DockLayout.layout(
+                new Rect(3, 4, 10, 20),
+                Map.of(DockLayout.Edge.TOP, new Size(2, 0), DockLayout.Edge.BOTTOM, new Size(3, 0)));
+        assertThat(docked.get(DockLayout.Edge.BOTTOM)).isEqualTo(new Rect(10, 4, 3, 20));
+        assertThat(docked.get(DockLayout.Edge.CENTER)).isEqualTo(new Rect(5, 4, 5, 20));
+    }
+
+    @Test
+    void oversizedFixedTracksStillShrinkByLargestRemainder() {
+        List<Constraint> track = List.of(Constraint.fixed(Integer.MAX_VALUE));
+        assertThat(Constraints.solve(7, List.of(track, track))).containsExactly(4, 3);
+    }
+
+    @Test
+    void largeFlexWeightsStillDivideTheRemainingSpace() {
+        List<Constraint> track = List.of(Constraint.flex(Integer.MAX_VALUE));
+        assertThat(Constraints.solve(10, List.of(List.of(Constraint.fixed(3)), track, track)))
+                .containsExactly(3, 4, 3);
+    }
+
+    @Test
+    void gapsLargerThanTheAxisLeaveNoSpaceForFlexChildren() {
+        List<Constraint> item = List.of(Constraint.flex(1));
+        assertThat(FlexLayout.layout(
+                        new Rect(1, 2, 3, 12), FlexLayout.Direction.ROW, List.of(item, item, item), Integer.MAX_VALUE))
+                .hasSize(3)
+                .allMatch(Rect::isEmpty);
+    }
+
+    @Test
+    void gapsLargerThanTheGridLeaveNoSpaceForTracks() {
+        assertThat(GridLayout.layout(new Rect(1, 2, 9, 12), 3, 3, null, null, Integer.MAX_VALUE, Integer.MAX_VALUE))
+                .hasSize(9)
+                .allMatch(Rect::isEmpty);
+    }
+
+    @Test
+    void oversizedWrapGapsMoveToTheNextLineOrClipBelowTheBounds() {
+        Rect bounds = new Rect(1, 2, 3, 7);
+        List<Size> children = List.of(new Size(1, 2), new Size(1, 2));
+        assertThat(WrapLayout.layout(bounds, children, Integer.MAX_VALUE, 0))
+                .containsExactly(new Rect(1, 2, 1, 2), new Rect(2, 2, 1, 2));
+    }
+
+    @Test
+    void oversizedRowGapClipsTheNextLine() {
+        assertThat(WrapLayout.layout(
+                                new Rect(1, 2, 3, 7), List.of(new Size(1, 7), new Size(1, 7)), 0, Integer.MAX_VALUE)
+                        .get(1)
+                        .isEmpty())
+                .isTrue();
+    }
 }

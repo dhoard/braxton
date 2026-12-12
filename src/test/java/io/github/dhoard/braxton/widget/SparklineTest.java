@@ -285,4 +285,21 @@ class SparklineTest {
         }
         return values;
     }
+
+    @Test
+    void theReaderMarksACellContainingItsSampleAtUnevenWidths() {
+        var model = Sparkline.Model.of(values(0, 1, 2)).withSelected(1);
+        var marked = Themes.DARK
+                .style(ThemeToken.ACCENT)
+                .merge(Themes.DARK.style(ThemeToken.SELECTED))
+                .merge(Themes.DARK.style(ThemeToken.FOCUS));
+        for (int width : List.of(2, 8)) {
+            var screen = ElementScreen.render(sparkline.element(model), 1, width, Themes.DARK);
+            int column = screen.styles(0).indexOf(marked);
+            assertThat(column).isNotNegative();
+            assertThat(press(sparkline.element(model), 1, width, 0, column))
+                    .as("the highlighted cell reads sample 1 at width %d", width)
+                    .containsExactly(new Sparkline.Msg.Select(1));
+        }
+    }
 }

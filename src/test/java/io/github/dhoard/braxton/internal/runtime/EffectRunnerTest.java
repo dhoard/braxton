@@ -429,4 +429,26 @@ class EffectRunnerTest {
         assertThat(nextMessage()).isEqualTo("mapped-2");
         assertThat(mailbox.size()).as("no unmapped message leaked").isZero();
     }
+
+    @Test
+    void aTaskRejectionCannotHideOwnerOverflowAsAMapperFailure() {
+        Mailbox full = new Mailbox(1);
+        full.enqueueFromOwner(new Mailbox.AppMessage("occupant"));
+        EffectRunner<String> tight = new EffectRunner<>(full, environment, clipboard, 0);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> tight.interpret(
+                        Command.task(EffectId.of("task"), () -> "work", value -> value, failure -> "rejected")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("mailbox overflow");
+    }
+
+    @Test
+    void inlineTaskOverflowIsNotAnExecutorRejection() {
+        Mailbox full = new Mailbox(1);
+        full.enqueueFromOwner(new Mailbox.AppMessage("occupant"));
+        EffectRunner<String> tight = new EffectRunner<>(full, environment, clipboard, 1);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> tight.interpret(
+                        Command.task(EffectId.of("task"), () -> "work", value -> value, failure -> "rejected")))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("mailbox overflow");
+    }
 }

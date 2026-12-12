@@ -32,6 +32,7 @@ import io.github.dhoard.braxton.input.PointerEvent;
 import io.github.dhoard.braxton.layout.Rect;
 import io.github.dhoard.braxton.layout.Viewport;
 import io.github.dhoard.braxton.mvu.Component;
+import io.github.dhoard.braxton.mvu.ComponentPath;
 import io.github.dhoard.braxton.mvu.InitContext;
 import io.github.dhoard.braxton.mvu.Never;
 import io.github.dhoard.braxton.mvu.Update;
@@ -164,7 +165,11 @@ public final class Pilot<M, Msg> {
     /**
      * One delayed message and the effect identity that can cancel it.
      */
-    private record Scheduled<Msg>(EffectId id, Msg message) {}
+    private record Scheduled<Msg>(EffectId id, Msg message, Runnable resume) {}
+
+    private record Pending<Msg>(Msg message, Runnable afterUpdate) {}
+
+    private static final Runnable DONE = () -> {};
 
     /**
      * A command that cannot be executed without a real session.
@@ -189,7 +194,7 @@ public final class Pilot<M, Msg> {
     private final Component<M, Msg, Never> component;
     private final Function<InputEvent, Msg> translate;
     private final TaskRunner tasks;
-    private final Deque<Msg> pending = new ArrayDeque<>();
+    private final Deque<Pending<Msg>> pending = new ArrayDeque<>();
     private final NavigableMap<Long, List<Scheduled<Msg>>> due = new TreeMap<>();
     private final Map<EffectId, Long> scheduledIds = new HashMap<>();
     private final List<String> printed = new ArrayList<>();
@@ -210,6 +215,7 @@ public final class Pilot<M, Msg> {
         this.tasks = Objects.requireNonNull(tasks, "tasks");
         Update<M, Msg, Never> initial = component.init(new InitContext(viewport, Capabilities.PLAIN));
         commit("init", initial);
+        drain("init");
     }
 
     /**
@@ -424,7 +430,7 @@ public final class Pilot<M, Msg> {
     }
 
     private Pilot<M, Msg> dispatch(Msg message, String label) {
-        pending.addLast(Objects.requireNonNull(message, "message"));
+        deliver(Objects.requireNonNull(message, "message"));
         drain(label);
         return this;
     }
@@ -446,7 +452,11 @@ public final class Pilot<M, Msg> {
             List<Scheduled<Msg>> ready = due.pollFirstEntry().getValue();
             scheduledIds.entrySet().removeIf(entry -> entry.getValue().longValue() == firedAt);
             for (Scheduled<Msg> scheduled : ready) {
-                pending.addLast(scheduled.message());
+                if (scheduled.message() == null) {
+                    scheduled.resume().run();
+                } else {
+                    pending.addLast(new Pending<>(scheduled.message(), scheduled.resume()));
+                }
             }
             drain("advance");
         }
@@ -459,41 +469,83 @@ public final class Pilot<M, Msg> {
             if (++count > MAX_DISPATCHES) {
                 throw new IllegalStateException("a command dispatched more than " + MAX_DISPATCHES + " messages");
             }
-            Msg message = pending.removeFirst();
-            commit(label, component.update(model, message));
+            Pending<Msg> next = pending.removeFirst();
+            commit(label, component.update(model, next.message()));
+            if (quitStatus.isEmpty()) next.afterUpdate().run();
         }
     }
 
     private void commit(String label, Update<M, Msg, Never> update) {
         model = Objects.requireNonNull(update, "update").model();
-        execute(update.command());
+        execute(update.command(), ComponentPath.ROOT, DONE);
         trace.add(new Step<>(label, model, snapshot()));
     }
 
-    private void execute(Command<Msg> command) {
+    // True means the step finished inline. A deferred step owns resume until it fires
+    // or is canceled; canceled timers therefore stop their sequence without a second registry.
+    private boolean execute(Command<Msg> command, ComponentPath path, Runnable resume) {
+        if (quitStatus.isPresent()) return false;
         switch (Objects.requireNonNull(command, "command")) {
             case Command.None<Msg> ignored -> {}
-            case Command.Batch<Msg> batch -> batch.commands().forEach(this::execute);
-            case Command.Sequence<Msg> sequence -> sequence.commands().forEach(this::execute);
-            case Command.Scoped<Msg> scoped -> execute(scoped.command());
-            case Command.Dispatch<Msg> message -> pending.addLast(message.message());
-            case Command.AfterUpdate<Msg> message -> pending.addLast(message.message());
-            case Command.MonotonicTime<Msg> time ->
-                pending.addLast(time.mapper().apply(nowNanos));
-            case Command.Delay<Msg> delay -> schedule(delay);
-            case Command.Task<Msg> task -> runTask(task);
-            case Command.Cancel<Msg> cancel -> cancel(cancel.id());
-            case Command.CancelAll<Msg> ignored -> cancelAll();
+            case Command.Batch<Msg> batch -> {
+                int[] remaining = {batch.commands().size()};
+                Runnable memberDone = () -> {
+                    if (--remaining[0] == 0) resume.run();
+                };
+                for (Command<Msg> item : batch.commands()) {
+                    if (execute(item, path, memberDone)) remaining[0]--;
+                }
+                return remaining[0] == 0;
+            }
+            case Command.Sequence<Msg> sequence -> {
+                return sequence(sequence.commands(), 0, path, resume);
+            }
+            case Command.Scoped<Msg> scoped -> {
+                return execute(scoped.command(), scoped.path().prepend(path), resume);
+            }
+            case Command.Dispatch<Msg> message -> deliver(message.message());
+            case Command.AfterUpdate<Msg> message -> {
+                pending.addLast(new Pending<>(message.message(), resume));
+                return false;
+            }
+            case Command.MonotonicTime<Msg> time -> deliver(time.mapper().apply(nowNanos));
+            case Command.Delay<Msg> delay -> {
+                schedule(delay, delay.id().scoped(path), resume);
+                return false;
+            }
+            case Command.Task<Msg> task -> {
+                cancel(task.id().scoped(path));
+                runTask(task);
+            }
+            case Command.Cancel<Msg> cancel -> cancel(cancel.id().scoped(path));
+            case Command.CancelAll<Msg> ignored -> cancelAll(path);
             case Command.PrintLine<Msg> line -> printed.add(line.text());
-            case Command.Quit<Msg> quit -> quitStatus = OptionalInt.of(quit.status());
+            case Command.Quit<Msg> quit -> {
+                quitStatus = OptionalInt.of(quit.status());
+                pending.clear();
+                cancelAll(ComponentPath.ROOT);
+                return false;
+            }
             default -> throw new UnsupportedCommandException(command.getClass().getSimpleName());
         }
+        return true;
     }
 
-    private void schedule(Command.Delay<Msg> delay) {
+    private boolean sequence(List<Command<Msg>> steps, int start, ComponentPath path, Runnable resume) {
+        for (int i = start; i < steps.size(); i++) {
+            int next = i + 1;
+            if (!execute(steps.get(i), path, () -> {
+                if (sequence(steps, next, path, resume)) resume.run();
+            })) return false;
+        }
+        return true;
+    }
+
+    private void schedule(Command.Delay<Msg> delay, EffectId id, Runnable resume) {
         long at = nowNanos + delay.delay().toNanos();
-        scheduledIds.put(delay.id(), at);
-        due.computeIfAbsent(at, ignored -> new ArrayList<>()).add(new Scheduled<>(delay.id(), delay.message()));
+        cancel(id);
+        scheduledIds.put(id, at);
+        due.computeIfAbsent(at, ignored -> new ArrayList<>()).add(new Scheduled<>(id, delay.message(), resume));
     }
 
     private void cancel(EffectId id) {
@@ -509,17 +561,22 @@ public final class Pilot<M, Msg> {
         }
     }
 
-    private void cancelAll() {
-        scheduledIds.clear();
-        due.clear();
+    private void cancelAll(ComponentPath path) {
+        for (EffectId id : List.copyOf(scheduledIds.keySet())) {
+            if (id.path().startsWith(path)) cancel(id);
+        }
+    }
+
+    private void deliver(Msg message) {
+        if (message != null) pending.addLast(new Pending<>(message, DONE));
     }
 
     private void runTask(Command.Task<Msg> task) {
         try {
             Object value = tasks.run(task.work());
-            pending.addLast(task.onSuccess().apply(value));
+            deliver(task.onSuccess().apply(value));
         } catch (Throwable failure) {
-            pending.addLast(task.onFailure().apply(failure));
+            deliver(task.onFailure().apply(failure));
         }
     }
 

@@ -380,4 +380,74 @@ class ProgramHandleTest {
             assertThatThrownBy(() -> handle.await(Duration.ofMillis(-1L))).isInstanceOf(IllegalArgumentException.class);
         }
     }
+
+    @Test
+    void aCompletedRunCanBeAwaitedWithAnyNonnegativeDuration() throws Exception {
+        try (TestTerminal fixture = new TestTerminal()) {
+            var program = scene((model, message) -> null, new CopyOnWriteArrayList<>());
+            var handle = handle(fixture, program, RuntimeOptions.defaults(), 8, services());
+            handle.start();
+            assertThat(handle.quit()).isTrue();
+            var result = handle.await();
+            assertThat(handle.await(Duration.ZERO)).contains(result);
+            assertThat(handle.await(Duration.ofSeconds(Long.MAX_VALUE))).contains(result);
+        }
+    }
+
+    @Test
+    void interruptBeforeTheOwnerStartsCannotBeLost() throws Exception {
+        try (TestTerminal fixture = new TestTerminal()) {
+            var program = scene((model, message) -> null, new CopyOnWriteArrayList<>());
+            var handle = handle(fixture, program, RuntimeOptions.defaults(), 8, services());
+            assertThat(handle.isRunning()).isTrue();
+            assertThat(handle.interrupt()).isTrue();
+            assertThat(handle.trySend("late")).isEqualTo(ProgramHandle.Send.CLOSED);
+            handle.start();
+            var result = handle.await();
+            assertThat(result.exit().kind()).isEqualTo(ExitResult.Kind.INTERRUPTED);
+            assertThat(result.model()).isNull();
+        }
+    }
+
+    @Test
+    void interruptDuringUpdateStopsFurtherLocalDelivery() throws Exception {
+        var reference = new AtomicReference<ProgramHandle<List<String>, String>>();
+        List<String> delivered = new CopyOnWriteArrayList<>();
+        var program = scene(
+                (model, message) -> {
+                    delivered.add(message);
+                    if (!message.equals("stop")) return null;
+                    reference.get().interrupt();
+                    return Command.dispatch("late");
+                },
+                new CopyOnWriteArrayList<>());
+        try (TestTerminal fixture = new TestTerminal()) {
+            var handle = handle(fixture, program, RuntimeOptions.defaults(), 8, services());
+            reference.set(handle);
+            assertThat(handle.send("stop")).isTrue();
+            handle.start();
+            assertThat(handle.await().exit().kind()).isEqualTo(ExitResult.Kind.INTERRUPTED);
+            assertThat(delivered).containsExactly("stop");
+        }
+    }
+
+    @Test
+    void interruptWhileBuildingAFrameSkipsTheWriteWithoutFailingTheRun() throws Exception {
+        var reference = new AtomicReference<ProgramHandle<List<String>, String>>();
+        var snapshots = new ArrayList<List<String>>() {
+            @Override
+            public boolean add(List<String> model) {
+                reference.get().interrupt();
+                return super.add(model);
+            }
+        };
+        try (TestTerminal fixture = new TestTerminal()) {
+            var program = scene((model, message) -> null, snapshots);
+            var handle = handle(fixture, program, RuntimeOptions.defaults(), 8, services());
+            reference.set(handle);
+            handle.start();
+            assertThat(handle.await().exit().kind()).isEqualTo(ExitResult.Kind.INTERRUPTED);
+            assertThat(fixture.outputText()).doesNotContain(SCENE);
+        }
+    }
 }

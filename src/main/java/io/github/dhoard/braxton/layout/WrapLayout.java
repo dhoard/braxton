@@ -45,8 +45,8 @@ public final class WrapLayout {
         List<Rect> result = new ArrayList<>(children.size());
         int horizontalGap = Math.max(0, colGap);
         int verticalGap = Math.max(0, rowGap);
-        int row = bounds.row();
-        int col = bounds.col();
+        long row = bounds.row();
+        long col = bounds.col();
         int rowHeight = 0;
         for (Size child : children) {
             int height = Math.min(bounds.rows(), Math.max(0, child.rows()));
@@ -55,19 +55,19 @@ public final class WrapLayout {
                 result.add(new Rect(0, 0, 0, 0));
                 continue;
             }
-            if (col > bounds.col() && (long) col + width > (long) bounds.col() + bounds.cols()) {
+            if (col > bounds.col() && col + width > (long) bounds.col() + bounds.cols()) {
                 col = bounds.col();
-                row += rowHeight + verticalGap;
+                row += (long) rowHeight + verticalGap;
                 rowHeight = 0;
             }
-            if (row >= bounds.row() + bounds.rows()) {
+            if (row > Integer.MAX_VALUE || col > Integer.MAX_VALUE || row >= (long) bounds.row() + bounds.rows()) {
                 result.add(new Rect(0, 0, 0, 0));
                 continue;
             }
             int clippedWidth = (int) Math.min(width, (long) bounds.col() + bounds.cols() - col);
             int clippedHeight = (int) Math.min(height, (long) bounds.row() + bounds.rows() - row);
-            result.add(new Rect(row, col, clippedHeight, clippedWidth));
-            col += width + horizontalGap;
+            result.add(new Rect((int) row, (int) col, clippedHeight, clippedWidth));
+            col += (long) width + horizontalGap;
             rowHeight = Math.max(rowHeight, height);
         }
         return List.copyOf(result);

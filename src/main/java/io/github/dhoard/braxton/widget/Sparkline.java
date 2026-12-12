@@ -400,8 +400,10 @@ public final class Sparkline
         if (count <= 0 || columns <= 0) {
             return 0;
         }
-        long column = (long) Math.max(0, Math.min(index, count - 1)) * columns / count;
-        return (int) Math.min(columns - 1, column);
+        long sample = Math.clamp(index, 0, count - 1);
+        // Invert peak's floor-divided buckets. When stretched, mark the sample's first cell.
+        if (columns >= count) return (int) Math.ceilDiv(sample * columns, count);
+        return (int) (((sample + 1) * columns - 1) / count);
     }
 
     /**

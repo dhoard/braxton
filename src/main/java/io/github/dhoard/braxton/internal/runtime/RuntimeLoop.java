@@ -118,10 +118,6 @@ public final class RuntimeLoop<M, Msg> {
      * reason.</p>
      */
     private volatile ExitResult stopResult;
-    /**
-     * Whether the run is in flight; a stop request for a finished run is refused.
-     */
-    private volatile boolean running;
 
     private long nextResizeAt;
 
@@ -251,11 +247,13 @@ public final class RuntimeLoop<M, Msg> {
      * @param result how the run should report the stop; an interrupted run when null
      * @return whether the run was still going, so a caller can tell "stopped it" from "already over"
      */
-    public boolean requestStop(ExitResult result) {
-        if (!running || terminalIo.stopping) return false;
+    public synchronized boolean requestStop(ExitResult result) {
+        // A handle with a preallocated mailbox accepts work even before its owner starts.
+        if (terminalIo.stopping || (!started.get() && mailbox == null)) return false;
         stopResult = result == null ? ExitResult.interrupted() : result;
-        Mailbox current = mailbox;
-        if (current != null) current.close();
+        terminalIo.stopping = true;
+        if (mailbox != null) mailbox.close();
+        childProcesses.terminateActiveChild();
         return true;
     }
 
@@ -292,8 +290,8 @@ public final class RuntimeLoop<M, Msg> {
         if (!started.compareAndSet(false, true)) {
             return ExitResult.failure(new IllegalStateException("runtime can only run once"), List.of());
         }
+        if (terminalIo.stopping) return cleanup(stopOutcome());
         ownerThread = Thread.currentThread();
-        running = true;
         ExitResult result;
         try {
             terminalIo.openTerminal();
@@ -338,6 +336,8 @@ public final class RuntimeLoop<M, Msg> {
             present();
             inputThread = startInputThread();
             result = loop();
+        } catch (RuntimeTerminal.Stopping stopped) {
+            result = stopOutcome();
         } catch (InterruptedException cancellation) {
             interrupted = true;
             result = ExitResult.interrupted();
@@ -345,7 +345,6 @@ public final class RuntimeLoop<M, Msg> {
             result = ExitResult.failure(failure, List.of());
         }
         ExitResult outcome = cleanup(result);
-        running = false;
         if (interrupted) Thread.currentThread().interrupt();
         if (options.propagateFailure() && outcome.failure() != null) {
             // After cleanup, never instead of it: the terminal, effects and sources are in the state
@@ -389,6 +388,7 @@ public final class RuntimeLoop<M, Msg> {
                 present();
             }
             Mailbox.Envelope envelope = mailbox.poll(pollMillis());
+            if (terminalIo.stopping) return stopOutcome();
             if (envelope == null) {
                 if (mailbox.isClosed()) {
                     return stopOutcome();
@@ -752,7 +752,8 @@ public final class RuntimeLoop<M, Msg> {
     }
 
     private void drainLocal() {
-        while (!effects.quitRequested() && !localMessages.isEmpty()) applyMessage(localMessages.removeFirst());
+        while (!terminalIo.stopping && !effects.quitRequested() && !localMessages.isEmpty())
+            applyMessage(localMessages.removeFirst());
         if (effects.quitRequested()) localMessages.clear();
     }
 

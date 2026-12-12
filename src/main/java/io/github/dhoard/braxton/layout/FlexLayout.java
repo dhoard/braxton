@@ -57,13 +57,13 @@ public final class FlexLayout {
      */
     public static List<Rect> layout(Rect bounds, Direction direction, List<List<Constraint>> specs, int gap) {
         int mainCells = direction == Direction.ROW ? bounds.cols() : bounds.rows();
-        int main = mainCells - Math.max(0, gap) * Math.max(0, specs.size() - 1);
+        int main = Constraints.afterGaps(mainCells, specs.size(), gap);
         int[] sizes = Constraints.solve(main, specs);
         List<Rect> result = new ArrayList<>(specs.size());
-        int cursor = 0;
+        long cursor = 0;
         for (int size : sizes) {
             result.add(rect(bounds, direction, cursor, size, bounds.rows(), bounds.cols()));
-            cursor += size + Math.max(0, gap);
+            cursor += (long) size + Math.max(0, gap);
         }
         return List.copyOf(result);
     }
@@ -107,10 +107,12 @@ public final class FlexLayout {
         return List.copyOf(result);
     }
 
-    private static Rect rect(Rect bounds, Direction direction, int cursor, int size, int rows, int cols) {
+    private static Rect rect(Rect bounds, Direction direction, long cursor, int size, int rows, int cols) {
         if (direction == Direction.ROW) {
-            return new Rect(bounds.row(), bounds.col() + cursor, rows, size).clip(bounds);
+            return new Rect(bounds.row(), (int) Math.min(Integer.MAX_VALUE, bounds.col() + cursor), rows, size)
+                    .clip(bounds);
         }
-        return new Rect(bounds.row() + cursor, bounds.col(), size, cols).clip(bounds);
+        return new Rect((int) Math.min(Integer.MAX_VALUE, bounds.row() + cursor), bounds.col(), size, cols)
+                .clip(bounds);
     }
 }
