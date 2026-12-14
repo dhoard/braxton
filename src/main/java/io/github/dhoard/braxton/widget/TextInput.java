@@ -489,9 +489,8 @@ public final class TextInput
             }
             LinkedHashSet<String> kept = new LinkedHashSet<>(values.size());
             for (String candidate : values) {
-                if (candidate != null && !candidate.isEmpty()) {
-                    kept.add(candidate);
-                }
+                String row = LineBreaks.singleRow(candidate);
+                if (candidate != null && !row.isEmpty()) kept.add(row);
             }
             return List.copyOf(kept);
         }

@@ -123,4 +123,26 @@ class VisualRowsWordWrapTest {
         String tabbed = "ab\tcd";
         assertThat(painted(tabbed, words(tabbed, 4))).containsExactly("ab\t", "cd");
     }
+
+    @Test
+    void aDeclaredCaretInTheMiddleOfARowTracksItsCell() {
+        VisualRows.Window window = VisualRows.window(
+                "abcdefghijklmnop",
+                0,
+                8,
+                VisualRows.Cells.NATURAL,
+                VisualRows.CLOSED,
+                5,
+                VisualRows.CaretMark.DECLARED);
+
+        assertThat(window).isEqualTo(new VisualRows.Window(0, 8, 0, 5, 16));
+    }
+
+    @Test
+    void aMissingPaintedCaretDoesNotMarkTheFirstCluster() {
+        VisualRows.Window window = VisualRows.window(
+                "abc", 0, 10, VisualRows.Cells.NATURAL, VisualRows.CLOSED, -1, VisualRows.CaretMark.BLOCK);
+
+        assertThat(window).isEqualTo(new VisualRows.Window(0, 3, 0, 3, 3));
+    }
 }

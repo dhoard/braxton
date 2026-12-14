@@ -239,4 +239,11 @@ class Osc52Test {
             assertThat(wider).as("iteration %d grows monotonically", iteration).startsWith(limited);
         }
     }
+
+    @Test
+    void theEncodedLengthSaturatesForAbsurdDecodedLimits() {
+        assertThat(Osc52.encodedLength(Integer.MAX_VALUE)).isEqualTo(Integer.MAX_VALUE);
+        assertThat(Osc52.encodedLength(Integer.MAX_VALUE - 1)).isEqualTo(Integer.MAX_VALUE);
+        assertThat(Osc52.encodedLength(-1)).isZero();
+    }
 }

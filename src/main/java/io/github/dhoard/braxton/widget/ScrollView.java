@@ -1087,9 +1087,7 @@ public final class ScrollView
     private static Model movedUp(Model state, int lines) {
         // Widened before the subtraction: a legal line count can be as large as an int holds.
         int target = (int) Math.max(0L, (long) state.topLine() - Math.max(0, lines));
-        return target == state.topLine()
-                ? state
-                : new Model(target, false, state.focused(), state.visibleRows(), state.content());
+        return target == state.topLine() ? state : scrolled(state, target, false);
     }
 
     /**
@@ -1100,9 +1098,7 @@ public final class ScrollView
     private static Model movedDown(Model state, int lines) {
         long last = lastTopLine(state.content(), state.visibleRows());
         int target = (int) Math.min(last, (long) state.topLine() + Math.max(0, lines));
-        return target == state.topLine()
-                ? state
-                : new Model(target, state.followEnd(), state.focused(), state.visibleRows(), state.content());
+        return target == state.topLine() ? state : scrolled(state, target, state.followEnd());
     }
 
     /**
@@ -1111,21 +1107,18 @@ public final class ScrollView
      * next append.
      */
     private static Model first(Model state) {
-        return state.topLine() == 0
-                ? state
-                : new Model(0, false, state.focused(), state.visibleRows(), state.content());
+        return state.topLine() == 0 ? state : scrolled(state, 0, false);
     }
 
     /**
      * The last window, with follow-end armed as far as the configuration allows.
      */
     private static Model last(Model state, boolean followAllowed) {
-        return new Model(
-                lastTopLine(state.content(), state.visibleRows()),
-                followAllowed,
-                state.focused(),
-                state.visibleRows(),
-                state.content());
+        return scrolled(state, lastTopLine(state.content(), state.visibleRows()), followAllowed);
+    }
+
+    private static Model scrolled(Model state, int top, boolean followEnd) {
+        return new Model(top, followEnd, state.focused(), state.visibleRows(), state.content(), state.selection());
     }
 
     /**

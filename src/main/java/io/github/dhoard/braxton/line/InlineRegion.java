@@ -163,6 +163,6 @@ final class InlineRegion {
             return profile;
         }
         Capabilities capabilities = session.capabilities();
-        return ColorProfile.negotiated(capabilities.color(), capabilities.term());
+        return ColorProfile.negotiated(capabilities.color(), System.getenv("NO_COLOR"));
     }
 }

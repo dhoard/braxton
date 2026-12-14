@@ -295,4 +295,15 @@ class LineRendererTest {
         PLAIN.paint(screen, 0, cols, editor, prompt);
         return screen.plainLine(0);
     }
+
+    @Test
+    void thePromptIsMeasuredWithTheRenderersColumnPolicy() {
+        LineRenderer single = new LineRenderer(new Theme("plain", Map.of()), WidthPolicy.ONE_COLUMN);
+        Screen screen = new Screen(1, 20);
+
+        Optional<Cursor> caret = single.paint(screen, 0, 20, LineEditor.emacs().withText("abc"), "\u754c");
+
+        assertThat(screen.plainLine(0)).isEqualTo("\u754cabc");
+        assertThat(caret).contains(Cursor.at(0, 4));
+    }
 }

@@ -452,6 +452,12 @@ public final class InputDecoder {
             if (next < 0) {
                 return Optional.empty();
             }
+            if (next == 0x1B) {
+                // An ESC ST ends the malformed control string; reading the rest as payload would
+                // swallow the keystroke after the terminator.
+                consumeStringTerminator();
+                return Optional.empty();
+            }
             if (next < 0x20 || next > 0x7E) {
                 // A byte the framing does not allow ends the string as far as this decoder is
                 // concerned; consume the rest so it cannot be delivered as text.
@@ -782,6 +788,10 @@ public final class InputDecoder {
         }
         int shifted = codes.length > 1 ? number(codes[1], 0) : 0;
         if (shifted < 0) {
+            return null;
+        }
+        int base = codes.length > 2 ? number(codes[2], 0) : 0;
+        if (base < 0) {
             return null;
         }
         int modifier = 1;

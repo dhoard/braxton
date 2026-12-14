@@ -259,4 +259,17 @@ class DataTableSortFilterMarkTest {
                 produced::add);
         return produced.stream().findFirst();
     }
+
+    @Test
+    void selectingARowByIdAfterASortSelectsItsVisiblePosition() {
+        DataTableConfig config = config(three(), 8, 40);
+        DataTable table = table(config);
+        DataTableModel sorted = apply(table, model(config), new DataTableMsg.ToggleSort("name"));
+        assertThat(names(sorted)).containsExactly("alpha", "bravo", "charlie");
+
+        DataTableModel picked = apply(table, sorted, new DataTableMsg.Select("B-2"));
+
+        assertThat(picked.selectedRow().orElseThrow().id()).isEqualTo("B-2");
+        assertThat(picked.selection().row()).isZero();
+    }
 }

@@ -727,4 +727,19 @@ class InputDecoderTest {
                 .as("a cursor-shaped report is framed; what it means is the runtime's decision")
                 .isEqualTo(new InputEvent.TerminalReplyInput(new TerminalReply.Control("1;2", 'R')));
     }
+
+    @Test
+    void aMalformedDeviceControlHeaderEndingInStConsumesOnlyTheControlString() throws IOException {
+        assertThat(read("\u001BP>\u001B\\z").orElseThrow())
+                .as("the keystroke after the malformed DCS still arrives")
+                .isEqualTo(InputEvent.KeyInput.of(Key.of("z"), "z"));
+    }
+
+    @Test
+    void aMalformedKittyBaseLayoutKeyRejectsTheWholeReport() throws IOException {
+        assertThat(read("\u001B[97:0:?u")).as("the malformed report is skipped").isEmpty();
+        assertThat(read("\u001B[97:0:?u\r").orElseThrow())
+                .as("the keystroke after the malformed report still arrives")
+                .isEqualTo(InputEvent.KeyInput.of(Key.ENTER));
+    }
 }

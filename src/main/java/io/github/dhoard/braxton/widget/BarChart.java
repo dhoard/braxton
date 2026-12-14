@@ -651,12 +651,18 @@ public final class BarChart
         if (model == null || bar <= 0 || !Double.isFinite(value)) {
             return 0;
         }
-        int end = (int) Math.round(model.range().fraction(value) * bar * 8);
+        double fraction = model.range().fraction(value);
+        double zero = model.range().fraction(0.0);
+        if (fraction == zero) {
+            return 0;
+        }
+        int end = (int) Math.round(fraction * bar * 8);
         int length = end - origin(model, bar) * 8;
-        if (length == 0 && model.range().fraction(value) != model.range().fraction(0.0)) {
+        if (length == 0 || (length > 0) != (fraction > zero)) {
             // A value off zero paints a mark even when it rounds into the zero column, so a chart of
-            // small values does not look like a chart of no values.
-            return value > 0.0 ? 1 : -1;
+            // small values does not look like a chart of no values; rounding the zero column to a
+            // cell must never flip the side the bar grows toward.
+            return fraction > zero ? 1 : -1;
         }
         return Math.max(-bar * 8, Math.min(bar * 8, length));
     }

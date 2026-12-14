@@ -304,4 +304,14 @@ class BarChartTest {
         InteractionRouter.pointer(placement, InteractionRouter.Interaction.NONE, event, recorded::add);
         return recorded;
     }
+
+    @Test
+    void aZeroValuePaintsNoBarEvenOnASymmetricRangeWithAnOddBarWidth() {
+        BarChart.Model model = new BarChart.Model(
+                List.of(BarChart.Category.of("zero", "", 0.0)), new ChartRange(-1.0, 1.0), "zero", true, 0, 1);
+        BarChart signed = new BarChart(BarChart.Config.defaults().withShowValues(false));
+
+        assertThat(BarChart.eighths(model, 0.0, 5)).isZero();
+        assertThat(ElementScreen.render(signed.element(model), 1, 5).line(0)).isEmpty();
+    }
 }

@@ -163,7 +163,7 @@ public final class LineRenderer {
         if (!heading.isEmpty()) {
             surface.writeLine(row, 0, cols, StyledText.of(heading, labelStyle), policy);
         }
-        int labelColumns = LineText.columns(heading);
+        int labelColumns = TextMeasure.columns(heading, policy);
         if (labelColumns >= cols) {
             return Optional.of(Cursor.at(row, cols - 1));
         }
@@ -204,10 +204,10 @@ public final class LineRenderer {
                 column += GAP;
             }
             starts[index] = column;
-            column += LineText.columns(entry(menu, index));
+            column += TextMeasure.columns(entry(menu, index), policy);
         }
         int selectedStart = starts[menu.selected()];
-        int selectedEnd = selectedStart + LineText.columns(entry(menu, menu.selected()));
+        int selectedEnd = selectedStart + TextMeasure.columns(entry(menu, menu.selected()), policy);
         int offset = Math.max(0, selectedEnd - cols);
         if (offset > selectedStart) {
             offset = selectedStart;
@@ -241,7 +241,7 @@ public final class LineRenderer {
         if (editor == null) {
             return 0;
         }
-        int available = cols - LineText.columns(label(editor, prompt));
+        int available = cols - TextMeasure.columns(label(editor, prompt), policy);
         return available <= 0
                 ? 0
                 : window(display(editor), displayCaret(editor), available).scrolled();
@@ -263,7 +263,7 @@ public final class LineRenderer {
      * lets the list scroll to the highlighted candidate without a cluster ever being split.</p>
      */
     private void candidate(Surface surface, int row, int cols, String entry, int column, Style style) {
-        int width = LineText.columns(entry);
+        int width = TextMeasure.columns(entry, policy);
         if (column + width <= 0) {
             return;
         }
@@ -271,7 +271,7 @@ public final class LineRenderer {
         int start = column;
         if (start < 0) {
             int skipped = skip(entry, -start);
-            start = column + LineText.columns(entry.substring(0, skipped));
+            start = column + TextMeasure.columns(entry.substring(0, skipped), policy);
             visible = entry.substring(skipped);
         }
         if (start >= cols) {
@@ -283,12 +283,12 @@ public final class LineRenderer {
     /**
      * The character offset of the first cluster at or after a column.
      */
-    private static int skip(String text, int columns) {
+    private int skip(String text, int columns) {
         int index = 0;
         int used = 0;
         while (index < text.length() && used < columns) {
             int end = LineText.next(text, index);
-            used += LineText.columns(text.substring(index, end));
+            used += TextMeasure.clusterColumns(text.substring(index, end), policy);
             index = end;
         }
         return index;

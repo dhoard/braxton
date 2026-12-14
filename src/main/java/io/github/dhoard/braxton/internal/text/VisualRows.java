@@ -323,12 +323,15 @@ public final class VisualRows {
         CaretMark mark = caretMark == null ? CaretMark.NONE : caretMark;
         boolean caretBlock = mark == CaretMark.BLOCK;
         int available = Math.max(0, width);
-        int caret = Math.max(0, Math.min(caretOffset, value.length()));
+        boolean hasCaret = caretOffset >= 0 && mark != CaretMark.NONE;
+        int caret = caretOffset < 0 ? -1 : Math.min(caretOffset, value.length());
         Open open = firstOpen == null ? CLOSED : firstOpen;
 
         // First pass: what a painted caret charges, and how wide the row is. Both the caret's cell
         // and the row's width come from the same walk the painting pass will take, so a block over
-        // a two-column glyph reserves the two cells it really covers.
+        // a two-column glyph reserves the two cells it really covers. A declared cursor sits on the
+        // caret's cell without replacing it, so its column is recorded the same way while the cell
+        // itself is charged as ordinary text.
         boolean caretSeen = false;
         int caretColumn = 0;
         int caretCells = 1;
@@ -338,7 +341,7 @@ public final class VisualRows {
         for (String cluster : Graphemes.iterate(value)) {
             boolean here = position == caret && caretBlock;
             int cells = here ? blockCells(cluster, used, mode) : cells(cluster, used, mode, held);
-            if (here) {
+            if (hasCaret && position == caret) {
                 caretColumn = used - firstColumn;
                 caretCells = Math.max(1, cells);
                 caretSeen = true;
@@ -353,7 +356,7 @@ public final class VisualRows {
             caretColumn = used - firstColumn;
             caretCells = 1;
         }
-        int trailing = mark == CaretMark.NONE || caretSeen ? 0 : 1;
+        int trailing = !hasCaret || caretSeen ? 0 : 1;
         int columns = used - firstColumn + trailing;
         int reserved = Math.min(caretCells, available);
         int scrolled = available == 0

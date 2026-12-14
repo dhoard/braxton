@@ -130,7 +130,7 @@ final class FieldRow<Msg> implements ThemedWidget<FieldRow.Row, Msg> {
         // prepared into the one cell the row measured for it rather than one column more.
         surface.write(
                 new Rect(bounds.row(), bounds.col(), 1, valueColumns),
-                RowText.styled(row.value(), value),
+                RowText.styled(RowText.singleRow(row.value()), value),
                 WidthPolicy.PINNED);
         if (showGlyph) {
             surface.writeLine(

@@ -425,11 +425,12 @@ public final class TableSelector
         if (row < 0 || row >= model.rows().size()) {
             return;
         }
-        if (local.clickCount() > 1 && row == model.row()) {
+        int column = columnAt(widths(model), local.column());
+        if (local.clickCount() > 1 && row == model.row() && column == model.column()) {
             emit.accept(new Msg.Confirm());
             return;
         }
-        emit.accept(new Msg.Select(row, columnAt(widths(model), local.column())));
+        emit.accept(new Msg.Select(row, column));
     }
 
     /**

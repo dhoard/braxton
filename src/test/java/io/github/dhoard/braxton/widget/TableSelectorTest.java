@@ -26,6 +26,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.dhoard.braxton.input.InputEvent;
 import io.github.dhoard.braxton.input.Key;
+import io.github.dhoard.braxton.input.Modifiers;
+import io.github.dhoard.braxton.input.PointerAction;
+import io.github.dhoard.braxton.input.PointerButton;
+import io.github.dhoard.braxton.input.PointerEvent;
+import io.github.dhoard.braxton.layout.Rect;
 import io.github.dhoard.braxton.style.Style;
 import io.github.dhoard.braxton.style.TextMeasure;
 import io.github.dhoard.braxton.testing.ElementScreen;
@@ -485,5 +490,28 @@ class TableSelectorTest {
                         Style.NONE))
                 .onKey(InputEvent.KeyInput.of(key, ""), state().withFocus(true), produced::add);
         return produced.stream().findFirst().map(action -> action.getClass().getSimpleName());
+    }
+
+    @Test
+    void aSecondPressConfirmsOnlyTheSelectedCell() {
+        var table = new TableSelector(TableSelector.Config.defaults());
+        TableSelector.Model onSecondRow = new TableSelector.Model(HEADER, ROWS, 1, 0);
+        List<TableSelector.Msg> messages = new ArrayList<>();
+
+        // Row 2 is the second data row, painted on grid row 2; column 6 is its "name" cell.
+        table.onPointer(
+                new PointerEvent(PointerAction.PRESS, PointerButton.LEFT, Modifiers.NONE, 2, 6, 2, 0),
+                new Rect(0, 0, 3, 20),
+                onSecondRow,
+                messages::add);
+        assertThat(messages).containsExactly(new TableSelector.Msg.Select(1, 1));
+
+        messages.clear();
+        table.onPointer(
+                new PointerEvent(PointerAction.PRESS, PointerButton.LEFT, Modifiers.NONE, 2, 0, 2, 0),
+                new Rect(0, 0, 3, 20),
+                onSecondRow,
+                messages::add);
+        assertThat(messages).containsExactly(new TableSelector.Msg.Confirm());
     }
 }

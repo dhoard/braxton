@@ -231,8 +231,8 @@ public final class Osc52 {
      * @return the encoded character bound
      */
     public static int encodedLength(int maxBytes) {
-        int limit = Math.max(0, maxBytes);
-        return 4 * ((limit + 2) / 3);
+        long limit = Math.max(0, maxBytes);
+        return (int) Math.min(Integer.MAX_VALUE, 4L * ((limit + 2L) / 3L));
     }
 
     /**

@@ -25,17 +25,23 @@ package io.github.dhoard.braxton.line;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.dhoard.braxton.internal.render.AnsiEncoder;
+import io.github.dhoard.braxton.internal.render.Screen;
 import io.github.dhoard.braxton.layout.Size;
+import io.github.dhoard.braxton.style.Color;
 import io.github.dhoard.braxton.style.ColorProfile;
+import io.github.dhoard.braxton.style.Style;
 import io.github.dhoard.braxton.style.Themes;
 import io.github.dhoard.braxton.style.WidthPolicy;
+import io.github.dhoard.braxton.terminal.Capabilities;
 import io.github.dhoard.braxton.terminal.TerminalException;
 import io.github.dhoard.braxton.terminal.TerminalSession;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -273,5 +279,63 @@ class LineReaderTest {
             output = LineReader.of(session).withMode(Mode.EMACS).read(prompt, editor);
         }
         return new Run(output, written.toString());
+    }
+
+    @Test
+    void theDefaultAutoProfileNegotiatesColorFromTheSession() throws Exception {
+        Assumptions.assumeTrue(
+                System.getenv("NO_COLOR") == null || System.getenv("NO_COLOR").isEmpty(),
+                "NO_COLOR is set in this environment");
+        StringWriter written = new StringWriter();
+        TerminalSession session = new ColorSession(written);
+        InlineRegion region = InlineRegion.open(session, ColorProfile.AUTO);
+        Screen screen = new Screen(1, 8);
+        screen.put(0, 0, "x", Style.fg(new Color(255, 0, 0)), null, 1);
+
+        region.present(screen, Optional.empty());
+
+        assertThat(written.toString()).contains("\u001B[38;2;255;0;0m");
+    }
+
+    private static final class ColorSession implements TerminalSession {
+        private final StringWriter output;
+
+        ColorSession(StringWriter output) {
+            this.output = output;
+        }
+
+        @Override
+        public Capabilities capabilities() {
+            return Capabilities.of(true, true, true, true, "xterm-256color");
+        }
+
+        @Override
+        public io.github.dhoard.braxton.layout.Size size() {
+            return new Size(24, 40);
+        }
+
+        @Override
+        public void enterRawMode() {}
+
+        @Override
+        public Optional<io.github.dhoard.braxton.terminal.TerminalEvent> read() {
+            return Optional.empty();
+        }
+
+        @Override
+        public void write(String raw) {
+            output.write(raw);
+        }
+
+        @Override
+        public void writeText(String text) {
+            output.write(text);
+        }
+
+        @Override
+        public void flush() {}
+
+        @Override
+        public void close() {}
     }
 }

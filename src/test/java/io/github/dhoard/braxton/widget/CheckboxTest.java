@@ -205,4 +205,13 @@ class CheckboxTest {
     private static PointerEvent press(int row, int col) {
         return PointerEvent.press(PointerButton.LEFT, Modifiers.NONE, row, col);
     }
+
+    @Test
+    void aBreakInALabelIsPaintedAsASpace() {
+        Checkbox multiline = new Checkbox(StyledText.plain("one\ntwo"));
+        Checkbox.Model model = multiline.init(new InitContext(null, null)).model();
+
+        assertThat(ElementScreen.render(multiline.element(model), 1, 12).line(0))
+                .isEqualTo("[ ] one two");
+    }
 }

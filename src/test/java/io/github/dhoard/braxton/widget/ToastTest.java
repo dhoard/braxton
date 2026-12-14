@@ -299,4 +299,17 @@ class ToastTest {
         InteractionRouter.pointer(placement, InteractionRouter.Interaction.NONE, report, recorded::add);
         return recorded;
     }
+
+    @Test
+    void aBreakInAMessageIsPaintedAsASpace() {
+        Toast toastWidget = new Toast(Toast.Config.of(TWO_SECONDS));
+        Toast.Model hidden = toastWidget.init(new InitContext(null, null)).model();
+        Toast.Model shown = toastWidget
+                .update(hidden, Toast.Msg.Show.of(Severity.INFO, "one\ntwo"))
+                .model();
+
+        assertThat(ElementScreen.render(Elements.toast(toastWidget, shown), 1, 12)
+                        .line(0))
+                .isEqualTo("\u2022 one two");
+    }
 }

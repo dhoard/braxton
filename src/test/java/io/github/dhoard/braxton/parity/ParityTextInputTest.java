@@ -1050,4 +1050,16 @@ class ParityTextInputTest {
                 .containsExactly(new TextInput.Output.Submit(""));
         assertThat(row(empty, config, false)).isEqualTo("Nickname");
     }
+
+    @Test
+    void aBreakInACandidateIsPaintedAsASpace() {
+        TextInputConfig config = completing();
+        TextInput.Model state = withCandidates(TextInput.Model.of("a"), "a\nb");
+
+        assertThat(TextInput.matchedCandidates(state, config)).containsExactly("a b");
+        assertThat(TextInput.suggestedSuffix(state, config)).isEqualTo(" b");
+        assertThat(TextInput.render(state, config, false).plainText()).isEqualTo("a b");
+        assertThat(after(state, config, new TextInput.Msg.AcceptSuggestion()).text())
+                .isEqualTo("a b");
+    }
 }

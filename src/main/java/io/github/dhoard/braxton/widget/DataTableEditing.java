@@ -277,9 +277,12 @@ final class DataTableEditing {
      * The same state with one row selected by id.
      */
     static DataTableModel selectRequested(DataTableModel state, DataTableConfig config, String rowId) {
-        int row = state.content().indexOf(rowId);
+        int row = DataTableData.visibleIndex(state.rows(), rowId);
         if (row < 0) {
-            throw new IllegalArgumentException("unknown row id: " + rowId);
+            if (state.content().indexOf(rowId) < 0) {
+                throw new IllegalArgumentException("unknown row id: " + rowId);
+            }
+            return state;
         }
         return selected(state, config, row);
     }
@@ -288,9 +291,12 @@ final class DataTableEditing {
      * The state with one cell selected: the row, and the column clicked in a cellwise table.
      */
     static DataTableModel selectCellRequested(DataTableModel state, DataTableConfig config, String rowId, int column) {
-        int row = state.content().indexOf(rowId);
+        int row = DataTableData.visibleIndex(state.rows(), rowId);
         if (row < 0) {
-            throw new IllegalArgumentException("unknown row id: " + rowId);
+            if (state.content().indexOf(rowId) < 0) {
+                throw new IllegalArgumentException("unknown row id: " + rowId);
+            }
+            return state;
         }
         DataTableModel selected = selected(state, config, row);
         if (!selected.selection().cellwise()) {

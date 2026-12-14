@@ -131,7 +131,7 @@ final class ChoiceRow<Msg> implements ThemedWidget<ChoiceRow.Row, Msg> {
         if (start < bounds.cols()) {
             surface.write(
                     new Rect(bounds.row(), bounds.col() + start, 1, bounds.cols() - start),
-                    RowText.styled(row.label(), label),
+                    RowText.styled(RowText.singleRow(row.label()), label),
                     WidthPolicy.PINNED);
         }
     }

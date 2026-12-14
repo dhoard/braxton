@@ -120,4 +120,18 @@ class TextViewportWordWrapTest {
         assertThat(TextViewport.firstVisibleRow(moved, config)).isEqualTo(1);
         assertThat(painted(moved, config)).containsExactly("beta", "gamma");
     }
+
+    @Test
+    void findWidensAMatchToWholeClustersSoItCanBePublished() {
+        TextViewport.Config config = wordWrap(2, 8);
+        TextViewport view = new TextViewport(config);
+        TextViewport.Model state = model(2, 8, "e\u0301 e\u0301");
+        List<TextViewport.Highlight> matches = TextViewport.find(state.content(), "e", false);
+
+        assertThat(matches).containsExactly(new TextViewport.Highlight(0, 0, 2), new TextViewport.Highlight(0, 3, 5));
+        assertThat(view.update(state, new TextViewport.Msg.Highlights(matches))
+                        .model()
+                        .highlights())
+                .containsExactlyElementsOf(matches);
+    }
 }

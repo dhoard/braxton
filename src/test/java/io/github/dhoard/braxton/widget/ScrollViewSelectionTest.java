@@ -181,4 +181,18 @@ class ScrollViewSelectionTest {
         pane.onPointer(report, new Rect(0, 0, 3, 20), state, produced::add);
         return produced.stream().findFirst();
     }
+
+    @Test
+    void scrollingKeepsTheSelection() {
+        ScrollView pane = view(ScrollView.Config.defaults());
+        ScrollView.Model selected = apply(pane, state(3, false, 10), new Msg.Select(1));
+
+        ScrollView.Model down = apply(pane, selected, new Msg.Down(1));
+        assertThat(down.topLine()).isEqualTo(1);
+        assertThat(down.selection()).isEqualTo(new ScrollView.Selection(1, 1));
+        assertThat(apply(pane, selected, new Msg.PageDown()).selection()).isEqualTo(new ScrollView.Selection(1, 1));
+        assertThat(apply(pane, down, new Msg.Up(1)).selection()).isEqualTo(new ScrollView.Selection(1, 1));
+        assertThat(apply(pane, down, new Msg.Home()).selection()).isEqualTo(new ScrollView.Selection(1, 1));
+        assertThat(apply(pane, selected, new Msg.End()).selection()).isEqualTo(new ScrollView.Selection(1, 1));
+    }
 }

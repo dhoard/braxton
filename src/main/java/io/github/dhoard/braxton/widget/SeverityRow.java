@@ -134,7 +134,7 @@ final class SeverityRow<Msg> implements ThemedWidget<SeverityRow.Row, Msg> {
         if (start < bounds.cols()) {
             surface.write(
                     new Rect(bounds.row(), bounds.col() + start, 1, bounds.cols() - start),
-                    RowText.styled(row.message(), message),
+                    RowText.styled(RowText.singleRow(row.message()), message),
                     WidthPolicy.PINNED);
         }
     }

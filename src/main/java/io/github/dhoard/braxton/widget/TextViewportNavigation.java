@@ -694,8 +694,12 @@ final class TextViewportNavigation {
             int at = 0;
             while (at + needle.length() <= text.length()) {
                 if (text.regionMatches(ignoreCase, at, needle, 0, needle.length())) {
-                    found.add(new Highlight(line, at, at + needle.length()));
-                    at += step;
+                    // A range must fall on grapheme boundaries to be publishable, so a match inside
+                    // a cluster widens to the whole cluster and the next scan resumes after it.
+                    int from = TextMeasure.boundaryBefore(text, at);
+                    int to = TextMeasure.boundaryAfter(text, at + needle.length() - 1);
+                    found.add(new Highlight(line, from, to));
+                    at = Math.max(at + step, to);
                 } else {
                     at++;
                 }

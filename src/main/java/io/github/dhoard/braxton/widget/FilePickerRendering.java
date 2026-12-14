@@ -206,7 +206,8 @@ final class FilePickerRendering {
      * One painted row: the value's line breaks become spaces and it is cut to the width.
      */
     static StyledText oneRow(StyledText value, int width) {
-        if (TextMeasure.columns(value.plainText()) <= width) {
+        String plain = value.plainText();
+        if (LineBreaks.singleRow(plain).equals(plain) && TextMeasure.columns(plain) <= width) {
             return value;
         }
         StyledText row = StyledText.empty();

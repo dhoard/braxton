@@ -1290,4 +1290,14 @@ class ParityFilePickerTest {
                 .isEqualTo(new FilePicker.Msg.Validated(
                         state.epoch(), state.directory().resolve(file.getFileName()), FilePicker.Reason.LINK));
     }
+
+    @Test
+    void aPathWithALineBreakIsPaintedOnOneRow() {
+        FilePickerConfig config = FilePickerConfig.defaults().withRows(4);
+        FilePickerModel state = FilePickerModel.of(Path.of("/fixture\ndir"), List.of());
+
+        List<StyledText> rows = FilePicker.lines(state, config, 40);
+
+        assertThat(rows.get(0).plainText()).doesNotContain("\n").contains("/fixture dir");
+    }
 }
